@@ -279,3 +279,162 @@ select {
     padding: 14px;
   }
 }
+
+/* MediToken - Larger and stable layout */
+
+.booking-page {
+  min-height: 100vh;
+  width: 100%;
+  padding: 35px 16px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.booking-card {
+  width: 100%;
+  max-width: 540px;
+  margin: 25px auto;
+  padding: 32px;
+}
+
+.booking-card h1 {
+  font-size: 36px;
+}
+
+.booking-card h2 {
+  font-size: 25px;
+}
+
+.booking-card input,
+.booking-card select {
+  min-height: 54px;
+  font-size: 16px;
+}
+
+.booking-card button {
+  min-height: 54px;
+  font-size: 17px;
+}
+
+/* Admin dashboard */
+
+.admin-page {
+  width: 100%;
+  min-height: 100vh;
+  padding: 30px 20px;
+}
+
+.admin-header,
+.admin-stats,
+.admin-tabs,
+.admin-panel,
+.admin-message {
+  width: 100%;
+  max-width: 1100px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.admin-header {
+  margin-bottom: 28px;
+}
+
+.admin-header h1 {
+  font-size: 32px;
+}
+
+.admin-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 25px;
+}
+
+.admin-stats div {
+  min-height: 105px;
+  justify-content: center;
+  padding: 20px;
+}
+
+.admin-stats strong {
+  font-size: 32px;
+}
+
+.admin-stats span {
+  font-size: 15px;
+}
+
+.admin-tabs {
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.admin-tabs button,
+.admin-page button {
+  min-height: 46px;
+  padding: 12px 20px;
+  font-size: 15px;
+}
+
+.admin-panel {
+  padding: 28px;
+  min-height: 300px;
+}
+
+.admin-panel h2 {
+  font-size: 25px;
+}
+
+.admin-item {
+  padding: 20px;
+  margin: 16px 0;
+  font-size: 16px;
+}
+
+.admin-item select,
+.admin-form input {
+  min-height: 48px;
+  font-size: 16px;
+}
+
+@media (max-width: 600px) {
+  .booking-page {
+    padding: 20px 14px;
+  }
+
+  .booking-card {
+    max-width: 100%;
+    margin: 10px auto;
+    padding: 24px 20px;
+  }
+
+  .admin-page {
+    padding: 20px 14px;
+  }
+
+  .admin-header h1 {
+    font-size: 26px;
+  }
+
+  .admin-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .admin-stats div {
+    min-height: 90px;
+    padding: 14px 8px;
+  }
+
+  .admin-stats strong {
+    font-size: 27px;
+  }
+
+  .admin-tabs button {
+    flex: 1 1 40%;
+  }
+
+  .admin-panel {
+    padding: 18px 14px;
+  }
+}
