@@ -9,10 +9,7 @@ const SESSION_KEY = "meditoken_admin_session";
 
 function getLocalDate() {
   const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
 async function api(table, session, options = {}) {
@@ -27,13 +24,17 @@ async function api(table, session, options = {}) {
   });
 
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(error || `Request failed: ${response.status}`);
+    const details = await response.text();
+    throw new Error(`Database error ${response.status}: ${details}`);
   }
 
   if (response.status === 204) return null;
   return response.json();
 }
+
+// ==============================
+// PUBLIC BOOKING PAGE
+// ==============================
 
 function BookingPage() {
   const [name, setName] = useState("");
@@ -62,7 +63,11 @@ function BookingPage() {
           },
         });
 
-        if (!response.ok) throw new Error("সার্ভিস লোড করা যায়নি।");
+        if (!response.ok) {
+          const details = await response.text();
+          throw new Error(details || "সার্ভিস লোড করা যায়নি।");
+        }
+
         setServices(await response.json());
       } catch (error) {
         setMessage(error.message);
@@ -70,6 +75,7 @@ function BookingPage() {
         setServicesLoading(false);
       }
     }
+
     loadServices();
   }, []);
 
@@ -84,6 +90,7 @@ function BookingPage() {
     }
 
     setLoading(true);
+
     try {
       const response = await fetch(
         `${SUPABASE_URL}/functions/v1/booking`,
@@ -103,6 +110,7 @@ function BookingPage() {
       );
 
       const result = await response.json();
+
       if (!response.ok || !result.success) {
         throw new Error(result.error || "বুকিং করা যায়নি।");
       }
@@ -129,39 +137,63 @@ function BookingPage() {
 
         <form onSubmit={book}>
           <label>রোগীর নাম</label>
-          <input value={name} onChange={e => setName(e.target.value)}
-            placeholder="আপনার নাম" required />
+          <input
+            value={name}
+            onChange={e => setName(e.target.value)}
+            placeholder="আপনার নাম"
+            required
+          />
 
           <label>মোবাইল নম্বর</label>
-          <input type="tel" value={phone}
+          <input
+            type="tel"
+            value={phone}
             onChange={e => setPhone(e.target.value)}
-            placeholder="মোবাইল নম্বর" required />
+            placeholder="মোবাইল নম্বর"
+            required
+          />
 
           <label>সেবা নির্বাচন</label>
-          <select value={service} onChange={e => setService(e.target.value)}
-            required disabled={servicesLoading || services.length === 0}>
+          <select
+            value={service}
+            onChange={e => setService(e.target.value)}
+            required
+            disabled={servicesLoading || services.length === 0}
+          >
             <option value="">
-              {servicesLoading ? "সার্ভিস লোড হচ্ছে..." :
-                services.length === 0 ? "কোনো সার্ভিস পাওয়া যায়নি" :
-                "সেবা নির্বাচন করুন"}
+              {servicesLoading
+                ? "সার্ভিস লোড হচ্ছে..."
+                : services.length === 0
+                ? "কোনো সার্ভিস পাওয়া যায়নি"
+                : "সেবা নির্বাচন করুন"}
             </option>
+
             {services.map(item => (
-              <option key={item.id} value={item.name}>{item.name}</option>
+              <option key={item.id} value={item.name}>
+                {item.name}
+              </option>
             ))}
           </select>
 
           <label>তারিখ</label>
-          <input type="date" value={date}
+          <input
+            type="date"
+            value={date}
             onChange={e => setDate(e.target.value)}
-            min={getLocalDate()} required />
+            min={getLocalDate()}
+            required
+          />
 
-          <button type="submit"
-            disabled={loading || servicesLoading || services.length === 0}>
+          <button
+            type="submit"
+            disabled={loading || servicesLoading || services.length === 0}
+          >
             {loading ? "অপেক্ষা করুন..." : "Book Appointment"}
           </button>
         </form>
 
         {message && <p role="status">{message}</p>}
+
         {token !== null && (
           <div>
             <h2>আপনার Token Number</h2>
@@ -177,6 +209,10 @@ function BookingPage() {
   );
 }
 
+// ==============================
+// ADMIN DASHBOARD
+// ==============================
+
 function AdminPage() {
   const [session, setSession] = useState(() => {
     try {
@@ -185,10 +221,12 @@ function AdminPage() {
       return null;
     }
   });
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+
   const [tab, setTab] = useState("appointments");
   const [facility, setFacility] = useState(null);
   const [appointments, setAppointments] = useState([]);
@@ -196,11 +234,13 @@ function AdminPage() {
   const [doctors, setDoctors] = useState([]);
   const [services, setServices] = useState([]);
   const [tokens, setTokens] = useState([]);
+
   const [serviceName, setServiceName] = useState("");
   const [serviceCategory, setServiceCategory] = useState("general");
   const [doctorName, setDoctorName] = useState("");
   const [specialty, setSpecialty] = useState("");
 
+  // ADMIN LOGIN
   async function login(e) {
     e.preventDefault();
     setLoading(true);
@@ -215,13 +255,22 @@ function AdminPage() {
             apikey: ANON_KEY,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({
+            email: email.trim(),
+            password,
+          }),
         }
       );
 
       const result = await response.json();
+
       if (!response.ok) {
-        throw new Error(result.msg || result.message || "লগইন হয়নি।");
+        throw new Error(
+          result.error_description ||
+          result.msg ||
+          result.message ||
+          JSON.stringify(result)
+        );
       }
 
       const newSession = {
@@ -230,9 +279,9 @@ function AdminPage() {
         user: result.user,
       };
 
-      // Verify that this user owns this facility.
+      // Verify facility ownership using authenticated RLS.
       const url = new URL(`${SUPABASE_URL}/rest/v1/facilities`);
-      url.searchParams.set("select", "id,name,facility_type");
+      url.searchParams.set("select", "id,name,facility_type,owner_id");
       url.searchParams.set("id", `eq.${FACILITY_ID}`);
 
       const check = await fetch(url, {
@@ -242,33 +291,56 @@ function AdminPage() {
         },
       });
 
-      const facilities = await check.json();
-      if (!check.ok || !facilities.length) {
-        throw new Error("এই Facility পরিচালনার অনুমতি আপনার নেই।");
+      const checkText = await check.text();
+
+      if (!check.ok) {
+        throw new Error(
+          `Facility check error ${check.status}: ${checkText}`
+        );
+      }
+
+      let facilities;
+      try {
+        facilities = JSON.parse(checkText);
+      } catch {
+        throw new Error("Facility response সঠিক JSON নয়: " + checkText);
+      }
+
+      if (!facilities.length) {
+        throw new Error(
+          "Facility পাওয়া যায়নি। আপনার User ID এবং Facility Owner ID মিলিয়ে দেখতে হবে।"
+        );
+      }
+
+      if (facilities[0].owner_id !== result.user.id) {
+        throw new Error(
+          "এই Facility-এর Owner ID আপনার লগইন করা User ID-এর সঙ্গে মিলছে না।"
+        );
       }
 
       setFacility(facilities[0]);
       localStorage.setItem(SESSION_KEY, JSON.stringify(newSession));
       setSession(newSession);
       setPassword("");
+      setMessage("Admin Login সফল হয়েছে।");
+
     } catch (error) {
-      setMessage(error.message);
+      setMessage(error.message || "লগইন করা যায়নি।");
     } finally {
       setLoading(false);
     }
   }
 
+  // LOAD DASHBOARD DATA
   async function loadDashboard(activeSession) {
     setLoading(true);
     setMessage("");
 
     try {
       const q = `?select=*&facility_id=eq.${FACILITY_ID}`;
+
       const [a, d, s, t] = await Promise.all([
-        api("appointments", activeSession, {
-          method: "GET",
-          headers: { Prefer: "return=representation" },
-        }).then(() => api(`appointments${q}&order=created_at.desc`, activeSession)),
+        api(`appointments${q}&order=created_at.desc`, activeSession),
         api(`doctors${q}&order=doctor_name.asc`, activeSession),
         api(`services${q}&order=name.asc`, activeSession),
         api(`tokens${q}&order=token_date.desc`, activeSession),
@@ -279,51 +351,58 @@ function AdminPage() {
       setServices(s);
       setTokens(t);
 
-      const patientIds = [...new Set(a.map(item => item.patient_id).filter(Boolean))];
-      if (patientIds.length) {
-        const patientQuery = new URL(`${SUPABASE_URL}/rest/v1/patients`);
-        patientQuery.searchParams.set("select", "id,patient_name,phone");
-        patientQuery.searchParams.set("facility_id", `eq.${FACILITY_ID}`);
-        patientQuery.searchParams.set("id", `in.(${patientIds.join(",")})`);
+      const patientIds = [
+        ...new Set(a.map(item => item.patient_id).filter(Boolean)),
+      ];
 
-        const pResponse = await fetch(patientQuery, {
+      if (patientIds.length > 0) {
+        const patientUrl = new URL(`${SUPABASE_URL}/rest/v1/patients`);
+        patientUrl.searchParams.set(
+          "select",
+          "id,patient_name,phone"
+        );
+        patientUrl.searchParams.set(
+          "facility_id",
+          `eq.${FACILITY_ID}`
+        );
+        patientUrl.searchParams.set(
+          "id",
+          `in.(${patientIds.join(",")})`
+        );
+
+        const pResponse = await fetch(patientUrl, {
           headers: {
             apikey: ANON_KEY,
             Authorization: `Bearer ${activeSession.access_token}`,
           },
         });
+
         if (!pResponse.ok) {
-          throw new Error("রোগীর তথ্য দেখা যাচ্ছে না। patients RLS policy পরীক্ষা করতে হবে।");
+          const details = await pResponse.text();
+          throw new Error(
+            `Patient data error ${pResponse.status}: ${details}`
+          );
         }
+
         setPatients(await pResponse.json());
       } else {
         setPatients([]);
       }
 
-      const fResponse = await fetch(
-        `${SUPABASE_URL}/rest/v1/facilities?id=eq.${FACILITY_ID}&select=id,name,facility_type`,
-        {
-          headers: {
-            apikey: ANON_KEY,
-            Authorization: `Bearer ${activeSession.access_token}`,
-          },
-        }
-      );
-      if (fResponse.ok) {
-        const f = await fResponse.json();
-        if (f[0]) setFacility(f[0]);
-      }
     } catch (error) {
-      setMessage(error.message || "ডেটা লোড করা যায়নি।");
+      setMessage(error.message || "Dashboard লোড করা যায়নি।");
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    if (session?.access_token) loadDashboard(session);
+    if (session?.access_token) {
+      loadDashboard(session);
+    }
   }, [session]);
 
+  // LOGOUT
   async function logout() {
     try {
       await fetch(`${SUPABASE_URL}/auth/v1/logout`, {
@@ -333,7 +412,10 @@ function AdminPage() {
           Authorization: `Bearer ${session.access_token}`,
         },
       });
-    } catch {}
+    } catch (error) {
+      // Local logout continues even if network logout fails.
+    }
+
     localStorage.removeItem(SESSION_KEY);
     setSession(null);
     setFacility(null);
@@ -342,8 +424,10 @@ function AdminPage() {
     setDoctors([]);
     setServices([]);
     setTokens([]);
+    setMessage("");
   }
 
+  // UPDATE APPOINTMENT STATUS
   async function updateStatus(id, status) {
     try {
       await api(
@@ -355,17 +439,23 @@ function AdminPage() {
           body: JSON.stringify({ status }),
         }
       );
+
       setAppointments(old =>
-        old.map(item => item.id === id ? { ...item, status } : item)
+        old.map(item =>
+          item.id === id ? { ...item, status } : item
+        )
       );
+
       setMessage("বুকিংয়ের Status আপডেট হয়েছে।");
     } catch (error) {
       setMessage(error.message);
     }
   }
 
+  // ADD SERVICE
   async function addService(e) {
     e.preventDefault();
+
     if (!serviceName.trim()) return;
 
     try {
@@ -375,18 +465,21 @@ function AdminPage() {
         body: JSON.stringify({
           facility_id: FACILITY_ID,
           name: serviceName.trim(),
-          category: serviceCategory,
+          category: serviceCategory.trim() || "general",
           is_active: true,
         }),
       });
+
       setServiceName("");
       await loadDashboard(session);
       setMessage("নতুন সার্ভিস যোগ হয়েছে।");
+
     } catch (error) {
       setMessage(error.message);
     }
   }
 
+  // ENABLE / DISABLE SERVICE
   async function toggleService(item) {
     try {
       await api(
@@ -395,19 +488,31 @@ function AdminPage() {
         {
           method: "PATCH",
           headers: { Prefer: "return=minimal" },
-          body: JSON.stringify({ is_active: !item.is_active }),
+          body: JSON.stringify({
+            is_active: !item.is_active,
+          }),
         }
       );
+
       setServices(old =>
-        old.map(s => s.id === item.id ? { ...s, is_active: !s.is_active } : s)
+        old.map(s =>
+          s.id === item.id
+            ? { ...s, is_active: !s.is_active }
+            : s
+        )
       );
+
+      setMessage("সার্ভিসের অবস্থা পরিবর্তন হয়েছে।");
+
     } catch (error) {
       setMessage(error.message);
     }
   }
 
+  // ADD DOCTOR
   async function addDoctor(e) {
     e.preventDefault();
+
     if (!doctorName.trim()) return;
 
     try {
@@ -421,15 +526,18 @@ function AdminPage() {
           available: true,
         }),
       });
+
       setDoctorName("");
       setSpecialty("");
       await loadDashboard(session);
       setMessage("নতুন ডাক্তার যোগ হয়েছে।");
+
     } catch (error) {
       setMessage(error.message);
     }
   }
 
+  // LOGIN SCREEN
   if (!session) {
     return (
       <main className="booking-page">
@@ -437,32 +545,54 @@ function AdminPage() {
           <h1>MediToken</h1>
           <h2>Admin Login</h2>
           <p>আপনার Facility পরিচালনা করতে লগইন করুন।</p>
+
           <form onSubmit={login}>
             <label>Email</label>
-            <input type="email" value={email}
+            <input
+              type="email"
+              value={email}
               onChange={e => setEmail(e.target.value)}
-              placeholder="আপনার ইমেইল" required />
+              placeholder="আপনার ইমেইল"
+              required
+            />
+
             <label>Password</label>
-            <input type="password" value={password}
+            <input
+              type="password"
+              value={password}
               onChange={e => setPassword(e.target.value)}
-              placeholder="আপনার পাসওয়ার্ড" required />
+              placeholder="আপনার পাসওয়ার্ড"
+              required
+            />
+
             <button disabled={loading}>
               {loading ? "অপেক্ষা করুন..." : "Login"}
             </button>
           </form>
+
           {message && <p role="alert">{message}</p>}
-          <p className="admin-link"><a href="/">Booking Page</a></p>
+
+          <p className="admin-link">
+            <a href="/">Booking Page</a>
+          </p>
         </div>
       </main>
     );
   }
 
-  const patientById = Object.fromEntries(patients.map(p => [p.id, p]));
-  const doctorById = Object.fromEntries(doctors.map(d => [d.id, d]));
+  const patientById = Object.fromEntries(
+    patients.map(p => [p.id, p])
+  );
+
+  const doctorById = Object.fromEntries(
+    doctors.map(d => [d.id, d])
+  );
+
   const tokenByAppointment = Object.fromEntries(
     tokens.map(t => [t.appointment_id, t])
   );
 
+  // ADMIN DASHBOARD
   return (
     <main className="admin-page">
       <header className="admin-header">
@@ -470,14 +600,32 @@ function AdminPage() {
           <h1>MediToken Admin</h1>
           <p>{facility?.name || "আপনার Facility"}</p>
         </div>
-        <button className="secondary-button" onClick={logout}>Logout</button>
+
+        <button className="secondary-button" onClick={logout}>
+          Logout
+        </button>
       </header>
 
       <section className="admin-stats">
-        <div><strong>{appointments.length}</strong><span>মোট বুকিং</span></div>
-        <div><strong>{doctors.length}</strong><span>ডাক্তার</span></div>
-        <div><strong>{services.length}</strong><span>সার্ভিস</span></div>
-        <div><strong>{tokens.length}</strong><span>টোকেন</span></div>
+        <div>
+          <strong>{appointments.length}</strong>
+          <span>মোট বুকিং</span>
+        </div>
+
+        <div>
+          <strong>{doctors.length}</strong>
+          <span>ডাক্তার</span>
+        </div>
+
+        <div>
+          <strong>{services.length}</strong>
+          <span>সার্ভিস</span>
+        </div>
+
+        <div>
+          <strong>{tokens.length}</strong>
+          <span>টোকেন</span>
+        </div>
       </section>
 
       <nav className="admin-tabs">
@@ -487,34 +635,55 @@ function AdminPage() {
           ["services", "সার্ভিস"],
           ["tokens", "টোকেন"],
         ].map(([key, label]) => (
-          <button key={key}
+          <button
+            key={key}
             className={tab === key ? "active" : ""}
-            onClick={() => setTab(key)}>{label}</button>
+            onClick={() => setTab(key)}
+          >
+            {label}
+          </button>
         ))}
       </nav>
 
-      {message && <p className="admin-message" role="status">{message}</p>}
+      {message && (
+        <p className="admin-message" role="status">
+          {message}
+        </p>
+      )}
+
       {loading && <p>তথ্য লোড হচ্ছে...</p>}
 
       {tab === "appointments" && (
         <section className="admin-panel">
           <h2>Appointment Management</h2>
-          {appointments.length === 0 ? <p>এখনো কোনো বুকিং নেই।</p> :
+
+          {appointments.length === 0 ? (
+            <p>এখনো কোনো বুকিং নেই।</p>
+          ) : (
             appointments.map(item => {
               const patient = patientById[item.patient_id];
               const doctor = doctorById[item.doctor_id];
               const tokenItem = tokenByAppointment[item.id];
+
               return (
                 <article className="admin-item" key={item.id}>
-                  <h3>{patient?.patient_name || "রোগীর নাম পাওয়া যায়নি"}</h3>
+                  <h3>
+                    {patient?.patient_name || "রোগীর নাম পাওয়া যায়নি"}
+                  </h3>
+
                   <p>মোবাইল: {patient?.phone || "—"}</p>
                   <p>সেবা: {item.service_name || "—"}</p>
                   <p>তারিখ: {item.appointment_date || "—"}</p>
                   <p>ডাক্তার: {doctor?.doctor_name || "নির্ধারিত নয়"}</p>
                   <p>টোকেন: {tokenItem?.token_number ?? "—"}</p>
+
                   <label>Status</label>
-                  <select value={item.status || "pending"}
-                    onChange={e => updateStatus(item.id, e.target.value)}>
+                  <select
+                    value={item.status || "pending"}
+                    onChange={e =>
+                      updateStatus(item.id, e.target.value)
+                    }
+                  >
                     <option value="pending">Pending</option>
                     <option value="confirmed">Confirmed</option>
                     <option value="completed">Completed</option>
@@ -522,30 +691,46 @@ function AdminPage() {
                   </select>
                 </article>
               );
-            })}
+            })
+          )}
         </section>
       )}
 
       {tab === "services" && (
         <section className="admin-panel">
           <h2>Service Management</h2>
+
           <form onSubmit={addService} className="admin-form">
             <label>সার্ভিসের নাম</label>
-            <input value={serviceName}
+            <input
+              value={serviceName}
               onChange={e => setServiceName(e.target.value)}
-              placeholder="যেমন: সাধারণ চিকিৎসা" required />
+              placeholder="যেমন: সাধারণ চিকিৎসা"
+              required
+            />
+
             <label>Category</label>
-            <input value={serviceCategory}
+            <input
+              value={serviceCategory}
               onChange={e => setServiceCategory(e.target.value)}
-              placeholder="general" />
+              placeholder="general"
+            />
+
             <button>সার্ভিস যোগ করুন</button>
           </form>
+
           {services.map(item => (
             <article className="admin-item" key={item.id}>
               <strong>{item.name}</strong>
-              <p>{item.category} · {item.is_active ? "Active" : "Inactive"}</p>
-              <button className="secondary-button"
-                onClick={() => toggleService(item)}>
+              <p>
+                {item.category} ·{" "}
+                {item.is_active ? "Active" : "Inactive"}
+              </p>
+
+              <button
+                className="secondary-button"
+                onClick={() => toggleService(item)}
+              >
                 {item.is_active ? "বন্ধ করুন" : "চালু করুন"}
               </button>
             </article>
@@ -556,22 +741,33 @@ function AdminPage() {
       {tab === "doctors" && (
         <section className="admin-panel">
           <h2>Doctor Management</h2>
+
           <form onSubmit={addDoctor} className="admin-form">
             <label>ডাক্তারের নাম</label>
-            <input value={doctorName}
+            <input
+              value={doctorName}
               onChange={e => setDoctorName(e.target.value)}
-              placeholder="ডাক্তারের নাম" required />
+              placeholder="ডাক্তারের নাম"
+              required
+            />
+
             <label>বিশেষত্ব</label>
-            <input value={specialty}
+            <input
+              value={specialty}
               onChange={e => setSpecialty(e.target.value)}
-              placeholder="যেমন: Medicine" />
+              placeholder="যেমন: Medicine"
+            />
+
             <button>ডাক্তার যোগ করুন</button>
           </form>
+
           {doctors.map(item => (
             <article className="admin-item" key={item.id}>
               <strong>{item.doctor_name}</strong>
               <p>{item.specialty || "বিশেষত্ব উল্লেখ নেই"}</p>
-              <p>{item.available ? "Available" : "Unavailable"}</p>
+              <p>
+                {item.available ? "Available" : "Unavailable"}
+              </p>
             </article>
           ))}
         </section>
@@ -580,23 +776,35 @@ function AdminPage() {
       {tab === "tokens" && (
         <section className="admin-panel">
           <h2>Token Management</h2>
-          {tokens.length === 0 ? <p>কোনো টোকেন নেই।</p> :
+
+          {tokens.length === 0 ? (
+            <p>কোনো টোকেন নেই।</p>
+          ) : (
             tokens.map(item => (
               <article className="admin-item" key={item.id}>
                 <h3>Token #{item.token_number}</h3>
                 <p>তারিখ: {item.token_date}</p>
                 <p>Appointment ID: {item.appointment_id}</p>
               </article>
-            ))}
+            ))
+          )}
         </section>
       )}
 
-      <p className="admin-link"><a href="/">Booking Page</a></p>
+      <p className="admin-link">
+        <a href="/">Booking Page</a>
+      </p>
     </main>
   );
 }
 
+// ==============================
+// APP ROUTING
+// ==============================
+
 export default function App() {
-  const isAdmin = window.location.pathname.replace(/\/+$/, "") === "/admin";
+  const isAdmin =
+    window.location.pathname.replace(/\/+$/, "") === "/admin";
+
   return isAdmin ? <AdminPage /> : <BookingPage />;
 }
