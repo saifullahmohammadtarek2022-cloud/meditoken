@@ -64,8 +64,7 @@ function BookingPage() {
         });
 
         if (!response.ok) {
-          const details = await response.text();
-          throw new Error(details || "সার্ভিস লোড করা যায়নি।");
+          throw new Error(await response.text() || "সার্ভিস লোড করা যায়নি।");
         }
 
         setServices(await response.json());
@@ -92,22 +91,19 @@ function BookingPage() {
     setLoading(true);
 
     try {
-      const response = await fetch(
-        `${SUPABASE_URL}/functions/v1/booking`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            apikey: ANON_KEY,
-          },
-          body: JSON.stringify({
-            name: name.trim(),
-            phone: phone.trim(),
-            service,
-            date,
-          }),
-        }
-      );
+      const response = await fetch(`${SUPABASE_URL}/functions/v1/booking`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: ANON_KEY,
+        },
+        body: JSON.stringify({
+          name: name.trim(),
+          phone: phone.trim(),
+          service,
+          date,
+        }),
+      });
 
       const result = await response.json();
 
@@ -226,6 +222,7 @@ function AdminPage() {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const [queueBusy, setQueueBusy] = useState(false);
 
   const [tab, setTab] = useState("appointments");
   const [facility, setFacility] = useState(null);
@@ -293,29 +290,17 @@ function AdminPage() {
       const checkText = await check.text();
 
       if (!check.ok) {
-        throw new Error(
-          `Facility check error ${check.status}: ${checkText}`
-        );
+        throw new Error(`Facility check error ${check.status}: ${checkText}`);
       }
 
-      let facilities;
-
-      try {
-        facilities = JSON.parse(checkText);
-      } catch {
-        throw new Error("Facility response সঠিক JSON নয়: " + checkText);
-      }
+      const facilities = JSON.parse(checkText);
 
       if (!facilities.length) {
-        throw new Error(
-          "Facility পাওয়া যায়নি। User ID এবং Facility Owner ID মিলিয়ে দেখুন।"
-        );
+        throw new Error("Facility পাওয়া যায়নি।");
       }
 
       if (facilities[0].owner_id !== result.user.id) {
-        throw new Error(
-          "এই Facility-এর Owner ID আপনার লগইন করা User ID-এর সঙ্গে মিলছে না।"
-        );
+        throw new Error("এই Facility-এর Owner ID আপনার User ID-এর সঙ্গে মিলছে না।");
       }
 
       setFacility(facilities[0]);
@@ -323,7 +308,6 @@ function AdminPage() {
       setSession(newSession);
       setPassword("");
       setMessage("Admin Login সফল হয়েছে।");
-
     } catch (error) {
       setMessage(error.message || "লগইন করা যায়নি।");
     } finally {
@@ -372,9 +356,8 @@ function AdminPage() {
         });
 
         if (!pResponse.ok) {
-          const details = await pResponse.text();
           throw new Error(
-            `Patient data error ${pResponse.status}: ${details}`
+            `Patient data error ${pResponse.status}: ${await pResponse.text()}`
           );
         }
 
@@ -382,7 +365,6 @@ function AdminPage() {
       } else {
         setPatients([]);
       }
-
     } catch (error) {
       setMessage(error.message || "Dashboard লোড করা যায়নি।");
     } finally {
@@ -407,7 +389,7 @@ function AdminPage() {
         },
       });
     } catch (error) {
-      // Local logout continues if network logout fails.
+      // Local logout continues.
     }
 
     localStorage.removeItem(SESSION_KEY);
@@ -435,9 +417,7 @@ function AdminPage() {
       );
 
       setAppointments(old =>
-        old.map(item =>
-          item.id === id ? { ...item, status } : item
-        )
+        old.map(item => item.id === id ? { ...item, status } : item)
       );
 
       setMessage("বুকিংয়ের Status আপডেট হয়েছে।");
@@ -446,10 +426,36 @@ function AdminPage() {
     }
   }
 
+  // SAFE QUEUE STATUS TRANSITION
+  async function transitionQueueStatus(id, fromStatus, toStatus) {
+    const result = await api(
+      `appointments?id=eq.${id}&facility_id=eq.${FACILITY_ID}&status=eq.${fromStatus}`,
+      session,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ status: toStatus }),
+      }
+    );
+
+    if (!result || result.length === 0) {
+      throw new Error(
+        "এই বুকিংয়ের Status ইতিমধ্যে পরিবর্তন হয়েছে। Refresh করে আবার চেষ্টা করুন।"
+      );
+    }
+
+    const updated = result[0];
+
+    setAppointments(old =>
+      old.map(item => item.id === id ? { ...item, ...updated } : item)
+    );
+
+    return updated;
+  }
+
   // ADD SERVICE
   async function addService(e) {
     e.preventDefault();
-
     if (!serviceName.trim()) return;
 
     try {
@@ -467,7 +473,6 @@ function AdminPage() {
       setServiceName("");
       await loadDashboard(session);
       setMessage("নতুন সার্ভিস যোগ হয়েছে।");
-
     } catch (error) {
       setMessage(error.message);
     }
@@ -482,22 +487,17 @@ function AdminPage() {
         {
           method: "PATCH",
           headers: { Prefer: "return=minimal" },
-          body: JSON.stringify({
-            is_active: !item.is_active,
-          }),
+          body: JSON.stringify({ is_active: !item.is_active }),
         }
       );
 
       setServices(old =>
         old.map(s =>
-          s.id === item.id
-            ? { ...s, is_active: !s.is_active }
-            : s
+          s.id === item.id ? { ...s, is_active: !s.is_active } : s
         )
       );
 
       setMessage("সার্ভিসের অবস্থা পরিবর্তন হয়েছে।");
-
     } catch (error) {
       setMessage(error.message);
     }
@@ -506,7 +506,6 @@ function AdminPage() {
   // ADD DOCTOR
   async function addDoctor(e) {
     e.preventDefault();
-
     if (!doctorName.trim()) return;
 
     try {
@@ -525,7 +524,6 @@ function AdminPage() {
       setSpecialty("");
       await loadDashboard(session);
       setMessage("নতুন ডাক্তার যোগ হয়েছে।");
-
     } catch (error) {
       setMessage(error.message);
     }
@@ -605,16 +603,28 @@ function AdminPage() {
     item => String(item.appointment_date || "").slice(0, 10) === today
   );
 
+  // Only confirmed appointments enter the waiting queue.
   const waitingQueue = todayTokens.filter(item => {
     const appointment = appointmentById[item.appointment_id];
-
-    return (
-      appointment &&
-      ["pending", "confirmed"].includes(
-        String(appointment.status || "").toLowerCase()
-      )
-    );
+    return appointment &&
+      String(appointment.status || "").toLowerCase() === "confirmed";
   });
+
+  const nowServingAppointments = todayAppointments
+    .filter(item => String(item.status || "").toLowerCase() === "in_progress")
+    .sort((a, b) => {
+      const tokenA = Number(tokenByAppointment[a.id]?.token_number || 999999);
+      const tokenB = Number(tokenByAppointment[b.id]?.token_number || 999999);
+      return tokenA - tokenB;
+    });
+
+  const currentAppointment = nowServingAppointments[0] || null;
+  const currentToken = currentAppointment
+    ? tokenByAppointment[currentAppointment.id]
+    : null;
+  const currentPatient = currentAppointment
+    ? patientById[currentAppointment.patient_id]
+    : null;
 
   const completedToday = todayAppointments.filter(
     item => String(item.status || "").toLowerCase() === "completed"
@@ -624,14 +634,73 @@ function AdminPage() {
     item => String(item.status || "").toLowerCase() === "cancelled"
   );
 
+  const pendingToday = todayAppointments.filter(
+    item => String(item.status || "").toLowerCase() === "pending"
+  );
+
   const nextToken = waitingQueue[0] || null;
   const nextAppointment = nextToken
     ? appointmentById[nextToken.appointment_id]
     : null;
-
   const nextPatient = nextAppointment
     ? patientById[nextAppointment.patient_id]
     : null;
+
+  // CALL NEXT PATIENT
+  async function callNextPatient() {
+    if (queueBusy) return;
+
+    if (nowServingAppointments.length > 0) {
+      setMessage("আগের রোগীকে Complete Patient করুন, তারপর পরের রোগী ডাকুন।");
+      return;
+    }
+
+    if (!nextToken || !nextAppointment) {
+      setMessage("এখন কোনো Confirmed অপেক্ষমাণ রোগী নেই।");
+      return;
+    }
+
+    setQueueBusy(true);
+    setMessage("");
+
+    try {
+      await transitionQueueStatus(
+        nextAppointment.id,
+        "confirmed",
+        "in_progress"
+      );
+
+      setMessage(`Token #${nextToken.token_number} এখন Now Serving।`);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setQueueBusy(false);
+    }
+  }
+
+  // COMPLETE CURRENT PATIENT
+  async function completeCurrentPatient() {
+    if (queueBusy || !currentAppointment) return;
+
+    setQueueBusy(true);
+    setMessage("");
+
+    try {
+      const tokenNumber = currentToken?.token_number || "—";
+
+      await transitionQueueStatus(
+        currentAppointment.id,
+        "in_progress",
+        "completed"
+      );
+
+      setMessage(`Token #${tokenNumber} সফলভাবে Completed হয়েছে।`);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setQueueBusy(false);
+    }
+  }
 
   // ADMIN DASHBOARD
   return (
@@ -646,7 +715,7 @@ function AdminPage() {
           <button
             className="secondary-button"
             onClick={() => loadDashboard(session)}
-            disabled={loading}
+            disabled={loading || queueBusy}
           >
             {loading ? "লোড হচ্ছে..." : "Refresh"}
           </button>
@@ -679,7 +748,7 @@ function AdminPage() {
         </div>
       </section>
 
-      {/* SMART QUEUE OVERVIEW */}
+      {/* SMART QUEUE */}
       <section className="admin-panel">
         <h2>আজকের Smart Token Queue</h2>
         <p>তারিখ: {today}</p>
@@ -692,52 +761,95 @@ function AdminPage() {
 
           <div>
             <strong>{waitingQueue.length}</strong>
-            <span>অপেক্ষমাণ</span>
+            <span>Waiting</span>
+          </div>
+
+          <div>
+            <strong>{nowServingAppointments.length}</strong>
+            <span>Now Serving</span>
           </div>
 
           <div>
             <strong>{completedToday.length}</strong>
-            <span>সম্পন্ন</span>
+            <span>Completed</span>
           </div>
 
           <div>
             <strong>{cancelledToday.length}</strong>
-            <span>বাতিল</span>
+            <span>Cancelled</span>
           </div>
         </section>
 
         <div className="admin-item">
-          <h3>পরবর্তী রোগী</h3>
+          <h3>🔔 Now Serving</h3>
+
+          {currentAppointment ? (
+            <>
+              <h2>
+                Token #{currentToken?.token_number ?? "—"}
+              </h2>
+              <p>
+                রোগী: {currentPatient?.patient_name || "নাম পাওয়া যায়নি"}
+              </p>
+              <p>মোবাইল: {currentPatient?.phone || "—"}</p>
+              <p>সেবা: {currentAppointment.service_name || "—"}</p>
+              <p>
+                ডাক্তার:{" "}
+                {doctorById[currentAppointment.doctor_id]?.doctor_name || "নির্ধারিত নয়"}
+              </p>
+
+              {nowServingAppointments.length > 1 && (
+                <p role="alert">
+                  সতর্কতা: একাধিক রোগীর Status In Progress রয়েছে। তালিকা পরীক্ষা করুন।
+                </p>
+              )}
+
+              <button
+                onClick={completeCurrentPatient}
+                disabled={queueBusy}
+              >
+                {queueBusy ? "অপেক্ষা করুন..." : "Complete Patient"}
+              </button>
+            </>
+          ) : (
+            <p>এখন কোনো রোগীকে দেখা হচ্ছে না।</p>
+          )}
+        </div>
+
+        <div className="admin-item">
+          <h3>⏭️ Next Patient</h3>
 
           {nextToken ? (
             <>
               <h2>Token #{nextToken.token_number}</h2>
-              <p>
-                রোগী: {nextPatient?.patient_name || "নাম পাওয়া যায়নি"}
-              </p>
-              <p>
-                মোবাইল: {nextPatient?.phone || "—"}
-              </p>
-              <p>
-                সেবা: {nextAppointment?.service_name || "—"}
-              </p>
+              <p>রোগী: {nextPatient?.patient_name || "নাম পাওয়া যায়নি"}</p>
+              <p>মোবাইল: {nextPatient?.phone || "—"}</p>
+              <p>সেবা: {nextAppointment?.service_name || "—"}</p>
               <p>
                 ডাক্তার:{" "}
                 {doctorById[nextAppointment?.doctor_id]?.doctor_name || "নির্ধারিত নয়"}
               </p>
-              <p>
-                বর্তমান Status: {nextAppointment?.status || "pending"}
-              </p>
+
+              <button
+                onClick={callNextPatient}
+                disabled={queueBusy || nowServingAppointments.length > 0}
+              >
+                {queueBusy
+                  ? "অপেক্ষা করুন..."
+                  : nowServingAppointments.length > 0
+                  ? "আগের রোগী শেষ করুন"
+                  : "Call Next Patient"}
+              </button>
             </>
           ) : (
-            <p>আজকের জন্য কোনো অপেক্ষমাণ রোগী নেই।</p>
+            <p>কোনো Confirmed অপেক্ষমাণ রোগী নেই।</p>
           )}
         </div>
 
-        <h3>আজকের অপেক্ষমাণ তালিকা</h3>
+        <h3>Waiting Queue</h3>
 
         {waitingQueue.length === 0 ? (
-          <p>অপেক্ষমাণ টোকেন নেই।</p>
+          <p>অপেক্ষমাণ রোগী নেই।</p>
         ) : (
           waitingQueue.map(item => {
             const appointment = appointmentById[item.appointment_id];
@@ -746,26 +858,43 @@ function AdminPage() {
             return (
               <article className="admin-item" key={item.id}>
                 <h3>Token #{item.token_number}</h3>
-                <p>
-                  রোগী: {patient?.patient_name || "নাম পাওয়া যায়নি"}
-                </p>
-                <p>
-                  সেবা: {appointment?.service_name || "—"}
-                </p>
-                <p>
-                  Status: {appointment?.status || "pending"}
-                </p>
+                <p>রোগী: {patient?.patient_name || "নাম পাওয়া যায়নি"}</p>
+                <p>মোবাইল: {patient?.phone || "—"}</p>
+                <p>সেবা: {appointment?.service_name || "—"}</p>
+                <p>Status: Waiting</p>
               </article>
             );
           })
         )}
 
+        <h3>আজকের Completed রোগী</h3>
+
+        {completedToday.length === 0 ? (
+          <p>আজ এখনো কোনো রোগী দেখা শেষ হয়নি।</p>
+        ) : (
+          completedToday.map(item => (
+            <article className="admin-item" key={item.id}>
+              <h3>
+                Token #{tokenByAppointment[item.id]?.token_number ?? "—"}
+              </h3>
+              <p>
+                রোগী: {patientById[item.patient_id]?.patient_name || "নাম পাওয়া যায়নি"}
+              </p>
+              <p>সেবা: {item.service_name || "—"}</p>
+              <p>Status: Completed</p>
+            </article>
+          ))
+        )}
+
+        <h3>Pending Confirmation</h3>
+        <p>{pendingToday.length}টি বুকিং এখনো Confirmed হয়নি।</p>
+
         <p className="admin-message">
-          নোট: বর্তমানে Pending ও Confirmed বুকিং অপেক্ষমাণ হিসেবে দেখানো হচ্ছে।
-          রোগী দেখা শুরু হয়েছে—এমন আলাদা Status এখনো চালু করা হয়নি।
+          Queue নিয়ম: Pending বুকিং Confirm না করা পর্যন্ত Waiting Queue-তে আসবে না।
         </p>
       </section>
 
+      {/* ADMIN TABS */}
       <nav className="admin-tabs">
         {[
           ["appointments", "বুকিং"],
@@ -819,12 +948,11 @@ function AdminPage() {
                   <label>Status</label>
                   <select
                     value={item.status || "pending"}
-                    onChange={e =>
-                      updateStatus(item.id, e.target.value)
-                    }
+                    onChange={e => updateStatus(item.id, e.target.value)}
                   >
                     <option value="pending">Pending</option>
-                    <option value="confirmed">Confirmed</option>
+                    <option value="confirmed">Confirmed / Waiting</option>
+                    <option value="in_progress">Now Serving</option>
                     <option value="completed">Completed</option>
                     <option value="cancelled">Cancelled</option>
                   </select>
@@ -863,8 +991,7 @@ function AdminPage() {
             <article className="admin-item" key={item.id}>
               <strong>{item.name}</strong>
               <p>
-                {item.category} ·{" "}
-                {item.is_active ? "Active" : "Inactive"}
+                {item.category} · {item.is_active ? "Active" : "Inactive"}
               </p>
 
               <button
@@ -906,9 +1033,7 @@ function AdminPage() {
             <article className="admin-item" key={item.id}>
               <strong>{item.doctor_name}</strong>
               <p>{item.specialty || "বিশেষত্ব উল্লেখ নেই"}</p>
-              <p>
-                {item.available ? "Available" : "Unavailable"}
-              </p>
+              <p>{item.available ? "Available" : "Unavailable"}</p>
             </article>
           ))}
         </section>
@@ -930,7 +1055,6 @@ function AdminPage() {
                 );
 
                 if (dateCompare !== 0) return dateCompare;
-
                 return Number(a.token_number) - Number(b.token_number);
               })
               .map(item => {
@@ -941,15 +1065,9 @@ function AdminPage() {
                   <article className="admin-item" key={item.id}>
                     <h3>Token #{item.token_number}</h3>
                     <p>তারিখ: {item.token_date}</p>
-                    <p>
-                      রোগী: {patient?.patient_name || "নাম পাওয়া যায়নি"}
-                    </p>
-                    <p>
-                      সেবা: {appointment?.service_name || "—"}
-                    </p>
-                    <p>
-                      Status: {appointment?.status || "—"}
-                    </p>
+                    <p>রোগী: {patient?.patient_name || "নাম পাওয়া যায়নি"}</p>
+                    <p>সেবা: {appointment?.service_name || "—"}</p>
+                    <p>Status: {appointment?.status || "—"}</p>
                   </article>
                 );
               })
