@@ -1,4 +1,115 @@
 
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, "Noto Sans Bengali", sans-serif;
+  background: #f3e9d2;
+  color: #263b3a;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+.booking-page {
+  min-height: 100vh;
+  padding: 30px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f3e9d2;
+}
+
+.booking-card {
+  width: 100%;
+  max-width: 460px;
+  padding: 30px;
+  background: white;
+  border-radius: 18px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+}
+
+.booking-card h1 {
+  margin: 0 0 12px;
+  color: #2f6f6d;
+  font-size: 32px;
+}
+
+.booking-card h2 {
+  margin: 10px 0;
+  font-size: 22px;
+}
+
+.booking-card p {
+  line-height: 1.7;
+  color: #647876;
+}
+
+.booking-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.booking-card label {
+  margin-top: 8px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.booking-card input,
+.booking-card select {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px;
+  border: 1px solid #d5d9d7;
+  border-radius: 9px;
+  background: white;
+  color: #263b3a;
+  outline: none;
+}
+
+.booking-card input:focus,
+.booking-card select:focus {
+  border-color: #2f6f6d;
+  box-shadow: 0 0 0 2px rgba(47, 111, 109, 0.12);
+}
+
+.booking-card button {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 14px;
+  border: none;
+  border-radius: 9px;
+  background: #2f6f6d;
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.booking-card button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.booking-card > div {
+  margin-top: 20px;
+  padding: 18px;
+  border-radius: 12px;
+  background: #f0f7f5;
+  text-align: center;
+}
+
+.booking-card > div h1 {
+  color: #c84630;
+  font-size: 42px;
+}
+
 .admin-link {
   margin-top: 22px;
   text-align: center;
@@ -125,7 +236,6 @@
   margin: 7px 0 12px;
   border: 1px solid #ccc;
   border-radius: 8px;
-  box-sizing: border-box;
 }
 
 .admin-form {
@@ -149,6 +259,10 @@
 }
 
 @media (max-width: 600px) {
+  .booking-card {
+    padding: 22px;
+  }
+
   .admin-page {
     padding: 12px;
   }
