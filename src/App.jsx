@@ -514,7 +514,7 @@ function AdminPage() {
                   <p>মোবাইল: {patient?.phone || "—"}</p><p>সেবা: {a?.service_name || "—"}</p><p>Status: Waiting</p>
                 </article>;
               })}
-            </section>;
+            </section>
         })}
         <h3>আজকের Completed রোগী</h3>
         {!completedToday.length ? <p>আজ এখনো কোনো রোগী দেখা শেষ হয়নি।</p> : completedToday.map(item => <article className="admin-item" key={item.id}>
