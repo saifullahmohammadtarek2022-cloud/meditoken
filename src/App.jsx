@@ -1,15 +1,62 @@
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import "./style.css";
+
+const FACILITY_ID = "1d869664-9b68-439f-be79-fe01f5400ec1";
+
+function getLocalDate() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 export default function App() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [service, setService] = useState("");
   const [date, setDate] = useState("");
+  const [services, setServices] = useState([]);
+  const [servicesLoading, setServicesLoading] = useState(true);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [token, setToken] = useState(null);
+
+  useEffect(() => {
+    async function loadServices() {
+      try {
+        const url = new URL(
+          `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/services`
+        );
+
+        url.searchParams.set("select", "id,name,category");
+        url.searchParams.set("facility_id", `eq.${FACILITY_ID}`);
+        url.searchParams.set("is_active", "eq.true");
+        url.searchParams.set("order", "name.asc");
+
+        const response = await fetch(url, {
+          headers: {
+            apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error("সার্ভিস লোড করা যায়নি।");
+        }
+
+        const data = await response.json();
+        setServices(data);
+      } catch (error) {
+        setMessage(error.message || "সার্ভিস লোড করতে সমস্যা হয়েছে।");
+      } finally {
+        setServicesLoading(false);
+      }
+    }
+
+    loadServices();
+  }, []);
 
   async function book(e) {
     e.preventDefault();
@@ -30,7 +77,7 @@ export default function App() {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "apikey": import.meta.env.VITE_SUPABASE_ANON_KEY,
+            apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
           },
           body: JSON.stringify({
             name: name.trim(),
@@ -90,11 +137,21 @@ export default function App() {
             value={service}
             onChange={(e) => setService(e.target.value)}
             required
+            disabled={servicesLoading || services.length === 0}
           >
-            <option value="">সেবা নির্বাচন করুন</option>
-            <option value="General consultation">ডাক্তার দেখানো</option>
-            <option value="Dental check-up">ডেন্টাল চেকআপ</option>
-            <option value="Blood test">রক্ত পরীক্ষা</option>
+            <option value="">
+              {servicesLoading
+                ? "সার্ভিস লোড হচ্ছে..."
+                : services.length === 0
+                ? "কোনো সার্ভিস পাওয়া যায়নি"
+                : "সেবা নির্বাচন করুন"}
+            </option>
+
+            {services.map((item) => (
+              <option key={item.id} value={item.name}>
+                {item.name}
+              </option>
+            ))}
           </select>
 
           <label>তারিখ</label>
@@ -102,11 +159,14 @@ export default function App() {
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            min={new Date().toISOString().split("T")[0]}
+            min={getLocalDate()}
             required
           />
 
-          <button type="submit" disabled={loading}>
+          <button
+            type="submit"
+            disabled={loading || servicesLoading || services.length === 0}
+          >
             {loading ? "অপেক্ষা করুন..." : "Book Appointment"}
           </button>
         </form>
