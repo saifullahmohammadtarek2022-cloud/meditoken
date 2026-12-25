@@ -279,7 +279,6 @@ function AdminPage() {
         user: result.user,
       };
 
-      // Verify facility ownership using authenticated RLS.
       const url = new URL(`${SUPABASE_URL}/rest/v1/facilities`);
       url.searchParams.set("select", "id,name,facility_type,owner_id");
       url.searchParams.set("id", `eq.${FACILITY_ID}`);
@@ -300,6 +299,7 @@ function AdminPage() {
       }
 
       let facilities;
+
       try {
         facilities = JSON.parse(checkText);
       } catch {
@@ -308,7 +308,7 @@ function AdminPage() {
 
       if (!facilities.length) {
         throw new Error(
-          "Facility পাওয়া যায়নি। আপনার User ID এবং Facility Owner ID মিলিয়ে দেখতে হবে।"
+          "Facility পাওয়া যায়নি। User ID এবং Facility Owner ID মিলিয়ে দেখুন।"
         );
       }
 
@@ -333,6 +333,8 @@ function AdminPage() {
 
   // LOAD DASHBOARD DATA
   async function loadDashboard(activeSession) {
+    if (!activeSession?.access_token) return;
+
     setLoading(true);
     setMessage("");
 
@@ -346,29 +348,21 @@ function AdminPage() {
         api(`tokens${q}&order=token_date.desc`, activeSession),
       ]);
 
-      setAppointments(a);
-      setDoctors(d);
-      setServices(s);
-      setTokens(t);
+      setAppointments(a || []);
+      setDoctors(d || []);
+      setServices(s || []);
+      setTokens(t || []);
 
       const patientIds = [
-        ...new Set(a.map(item => item.patient_id).filter(Boolean)),
+        ...new Set((a || []).map(item => item.patient_id).filter(Boolean)),
       ];
 
       if (patientIds.length > 0) {
         const patientUrl = new URL(`${SUPABASE_URL}/rest/v1/patients`);
-        patientUrl.searchParams.set(
-          "select",
-          "id,patient_name,phone"
-        );
-        patientUrl.searchParams.set(
-          "facility_id",
-          `eq.${FACILITY_ID}`
-        );
-        patientUrl.searchParams.set(
-          "id",
-          `in.(${patientIds.join(",")})`
-        );
+
+        patientUrl.searchParams.set("select", "id,patient_name,phone");
+        patientUrl.searchParams.set("facility_id", `eq.${FACILITY_ID}`);
+        patientUrl.searchParams.set("id", `in.(${patientIds.join(",")})`);
 
         const pResponse = await fetch(patientUrl, {
           headers: {
@@ -413,7 +407,7 @@ function AdminPage() {
         },
       });
     } catch (error) {
-      // Local logout continues even if network logout fails.
+      // Local logout continues if network logout fails.
     }
 
     localStorage.removeItem(SESSION_KEY);
@@ -580,6 +574,7 @@ function AdminPage() {
     );
   }
 
+  // DATA LOOKUPS
   const patientById = Object.fromEntries(
     patients.map(p => [p.id, p])
   );
@@ -592,6 +587,52 @@ function AdminPage() {
     tokens.map(t => [t.appointment_id, t])
   );
 
+  const appointmentById = Object.fromEntries(
+    appointments.map(a => [a.id, a])
+  );
+
+  // ==============================
+  // SMART TOKEN QUEUE
+  // ==============================
+
+  const today = getLocalDate();
+
+  const todayTokens = tokens
+    .filter(item => String(item.token_date || "").slice(0, 10) === today)
+    .sort((a, b) => Number(a.token_number) - Number(b.token_number));
+
+  const todayAppointments = appointments.filter(
+    item => String(item.appointment_date || "").slice(0, 10) === today
+  );
+
+  const waitingQueue = todayTokens.filter(item => {
+    const appointment = appointmentById[item.appointment_id];
+
+    return (
+      appointment &&
+      ["pending", "confirmed"].includes(
+        String(appointment.status || "").toLowerCase()
+      )
+    );
+  });
+
+  const completedToday = todayAppointments.filter(
+    item => String(item.status || "").toLowerCase() === "completed"
+  );
+
+  const cancelledToday = todayAppointments.filter(
+    item => String(item.status || "").toLowerCase() === "cancelled"
+  );
+
+  const nextToken = waitingQueue[0] || null;
+  const nextAppointment = nextToken
+    ? appointmentById[nextToken.appointment_id]
+    : null;
+
+  const nextPatient = nextAppointment
+    ? patientById[nextAppointment.patient_id]
+    : null;
+
   // ADMIN DASHBOARD
   return (
     <main className="admin-page">
@@ -601,9 +642,19 @@ function AdminPage() {
           <p>{facility?.name || "আপনার Facility"}</p>
         </div>
 
-        <button className="secondary-button" onClick={logout}>
-          Logout
-        </button>
+        <div>
+          <button
+            className="secondary-button"
+            onClick={() => loadDashboard(session)}
+            disabled={loading}
+          >
+            {loading ? "লোড হচ্ছে..." : "Refresh"}
+          </button>
+
+          <button className="secondary-button" onClick={logout}>
+            Logout
+          </button>
+        </div>
       </header>
 
       <section className="admin-stats">
@@ -624,8 +675,95 @@ function AdminPage() {
 
         <div>
           <strong>{tokens.length}</strong>
-          <span>টোকেন</span>
+          <span>মোট টোকেন</span>
         </div>
+      </section>
+
+      {/* SMART QUEUE OVERVIEW */}
+      <section className="admin-panel">
+        <h2>আজকের Smart Token Queue</h2>
+        <p>তারিখ: {today}</p>
+
+        <section className="admin-stats">
+          <div>
+            <strong>{todayTokens.length}</strong>
+            <span>আজকের টোকেন</span>
+          </div>
+
+          <div>
+            <strong>{waitingQueue.length}</strong>
+            <span>অপেক্ষমাণ</span>
+          </div>
+
+          <div>
+            <strong>{completedToday.length}</strong>
+            <span>সম্পন্ন</span>
+          </div>
+
+          <div>
+            <strong>{cancelledToday.length}</strong>
+            <span>বাতিল</span>
+          </div>
+        </section>
+
+        <div className="admin-item">
+          <h3>পরবর্তী রোগী</h3>
+
+          {nextToken ? (
+            <>
+              <h2>Token #{nextToken.token_number}</h2>
+              <p>
+                রোগী: {nextPatient?.patient_name || "নাম পাওয়া যায়নি"}
+              </p>
+              <p>
+                মোবাইল: {nextPatient?.phone || "—"}
+              </p>
+              <p>
+                সেবা: {nextAppointment?.service_name || "—"}
+              </p>
+              <p>
+                ডাক্তার:{" "}
+                {doctorById[nextAppointment?.doctor_id]?.doctor_name || "নির্ধারিত নয়"}
+              </p>
+              <p>
+                বর্তমান Status: {nextAppointment?.status || "pending"}
+              </p>
+            </>
+          ) : (
+            <p>আজকের জন্য কোনো অপেক্ষমাণ রোগী নেই।</p>
+          )}
+        </div>
+
+        <h3>আজকের অপেক্ষমাণ তালিকা</h3>
+
+        {waitingQueue.length === 0 ? (
+          <p>অপেক্ষমাণ টোকেন নেই।</p>
+        ) : (
+          waitingQueue.map(item => {
+            const appointment = appointmentById[item.appointment_id];
+            const patient = patientById[appointment?.patient_id];
+
+            return (
+              <article className="admin-item" key={item.id}>
+                <h3>Token #{item.token_number}</h3>
+                <p>
+                  রোগী: {patient?.patient_name || "নাম পাওয়া যায়নি"}
+                </p>
+                <p>
+                  সেবা: {appointment?.service_name || "—"}
+                </p>
+                <p>
+                  Status: {appointment?.status || "pending"}
+                </p>
+              </article>
+            );
+          })
+        )}
+
+        <p className="admin-message">
+          নোট: বর্তমানে Pending ও Confirmed বুকিং অপেক্ষমাণ হিসেবে দেখানো হচ্ছে।
+          রোগী দেখা শুরু হয়েছে—এমন আলাদা Status এখনো চালু করা হয়নি।
+        </p>
       </section>
 
       <nav className="admin-tabs">
@@ -653,6 +791,7 @@ function AdminPage() {
 
       {loading && <p>তথ্য লোড হচ্ছে...</p>}
 
+      {/* APPOINTMENTS */}
       {tab === "appointments" && (
         <section className="admin-panel">
           <h2>Appointment Management</h2>
@@ -696,6 +835,7 @@ function AdminPage() {
         </section>
       )}
 
+      {/* SERVICES */}
       {tab === "services" && (
         <section className="admin-panel">
           <h2>Service Management</h2>
@@ -738,6 +878,7 @@ function AdminPage() {
         </section>
       )}
 
+      {/* DOCTORS */}
       {tab === "doctors" && (
         <section className="admin-panel">
           <h2>Doctor Management</h2>
@@ -773,6 +914,7 @@ function AdminPage() {
         </section>
       )}
 
+      {/* TOKENS */}
       {tab === "tokens" && (
         <section className="admin-panel">
           <h2>Token Management</h2>
@@ -780,13 +922,37 @@ function AdminPage() {
           {tokens.length === 0 ? (
             <p>কোনো টোকেন নেই।</p>
           ) : (
-            tokens.map(item => (
-              <article className="admin-item" key={item.id}>
-                <h3>Token #{item.token_number}</h3>
-                <p>তারিখ: {item.token_date}</p>
-                <p>Appointment ID: {item.appointment_id}</p>
-              </article>
-            ))
+            tokens
+              .slice()
+              .sort((a, b) => {
+                const dateCompare = String(b.token_date).localeCompare(
+                  String(a.token_date)
+                );
+
+                if (dateCompare !== 0) return dateCompare;
+
+                return Number(a.token_number) - Number(b.token_number);
+              })
+              .map(item => {
+                const appointment = appointmentById[item.appointment_id];
+                const patient = patientById[appointment?.patient_id];
+
+                return (
+                  <article className="admin-item" key={item.id}>
+                    <h3>Token #{item.token_number}</h3>
+                    <p>তারিখ: {item.token_date}</p>
+                    <p>
+                      রোগী: {patient?.patient_name || "নাম পাওয়া যায়নি"}
+                    </p>
+                    <p>
+                      সেবা: {appointment?.service_name || "—"}
+                    </p>
+                    <p>
+                      Status: {appointment?.status || "—"}
+                    </p>
+                  </article>
+                );
+              })
           )}
         </section>
       )}
