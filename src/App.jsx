@@ -46,7 +46,7 @@ async function api(table, session, options = {}, onSession) {
   if (response.status === 401 && session?.refresh_token) {
     const updated = await refreshSession(session);
     localStorage.setItem(SESSION_KEY, JSON.stringify(updated));
-    onSession?.(updated);
+    onSession?.(updated);b
     response = await request(updated);
   }
   if (!response.ok) {
