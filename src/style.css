@@ -52,9 +52,9 @@ a {
   width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
-  padding: 12px;
+  padding: 20px 12px;
   display: flex;
-  align-items: stretch;
+  align-items: center;
   justify-content: center;
   background:
     radial-gradient(circle at 10% 10%, rgba(47,111,109,.12), transparent 32%),
@@ -64,31 +64,32 @@ a {
 
 .booking-card {
   width: 100%;
-  max-width: 850px;
-  min-height: calc(100dvh - 24px);
+  max-width: 650px;
+  min-height: auto;
+  height: auto;
   margin: auto;
-  padding: 55px;
+  padding: 42px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   background: #fff;
   border: 1px solid rgba(47,111,109,.10);
-  border-radius: 28px;
+  border-radius: 26px;
   box-shadow: var(--shadow);
 }
 
 .booking-card h1 {
   margin: 0 0 14px;
   color: var(--teal);
-  font-size: clamp(36px, 7vw, 48px);
+  font-size: clamp(34px, 7vw, 46px);
   font-weight: 800;
   line-height: 1.2;
 }
 
 .booking-card h2 {
-  margin: 0 0 20px;
+  margin: 0 0 18px;
   color: var(--ink);
-  font-size: clamp(25px, 5vw, 32px);
+  font-size: clamp(24px, 5vw, 30px);
   font-weight: 700;
 }
 
@@ -102,8 +103,8 @@ a {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  margin-top: 25px;
+  gap: 12px;
+  margin-top: 20px;
 }
 
 .booking-card label,
@@ -111,7 +112,7 @@ a {
   display: block;
   margin-top: 8px;
   color: var(--ink);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -122,14 +123,14 @@ a {
 .admin-form textarea {
   display: block;
   width: 100%;
-  min-height: 66px;
-  padding: 15px 17px;
+  min-height: 58px;
+  padding: 14px 16px;
   color: var(--ink);
   background: #fbfcfa;
   border: 1.5px solid var(--border);
   border-radius: 13px;
   outline: none;
-  font-size: 17px;
+  font-size: 16px;
 }
 
 .booking-card input:focus,
@@ -145,14 +146,14 @@ a {
 .booking-card button,
 .admin-form button {
   width: 100%;
-  min-height: 68px;
-  margin-top: 15px;
-  padding: 15px 22px;
+  min-height: 60px;
+  margin-top: 12px;
+  padding: 14px 20px;
   color: white;
   background: var(--teal);
   border: 0;
   border-radius: 14px;
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 800;
   box-shadow: 0 8px 20px rgba(47,111,109,.20);
 }
@@ -164,12 +165,12 @@ a {
 
 .booking-card .admin-link,
 .booking-card p.admin-link {
-  margin-top: 26px;
+  margin-top: 22px;
   text-align: center;
 }
 
 .booking-card.admin-login {
-  max-width: 600px;
+  max-width: 520px;
   min-height: auto;
 }
 
@@ -372,37 +373,45 @@ a {
   text-align: center;
 }
 
-/* MOBILE */
+/* TABLET AND MOBILE */
 
 @media (max-width: 760px) {
   .booking-page {
-    padding: 8px;
+    min-height: 100dvh;
+    padding: 18px 12px;
+    align-items: center;
   }
 
   .booking-card {
     width: 100%;
-    max-width: 100%;
-    min-height: calc(100dvh - 16px);
-    padding: 35px 22px;
+    max-width: 520px;
+    min-height: auto;
+    height: auto;
+    margin: auto;
+    padding: 30px 22px;
     border-radius: 22px;
   }
 
   .booking-card h1 {
-    font-size: 38px;
+    font-size: 36px;
   }
 
   .booking-card h2 {
-    font-size: 27px;
+    font-size: 25px;
+  }
+
+  .booking-card > p {
+    font-size: 16px;
   }
 
   .booking-card input,
   .booking-card select {
-    min-height: 62px;
-    font-size: 17px;
+    min-height: 56px;
+    font-size: 16px;
   }
 
   .booking-card button {
-    min-height: 64px;
+    min-height: 58px;
   }
 
   .admin-page {
