@@ -1,54 +1,125 @@
-import React, {useState} from 'react';
-import {supabase} from './supabase';
+
+import React, { useState } from "react";
+import "./style.css";
 
 export default function App() {
-  const [name,setName] = useState('');
-  const [phone,setPhone] = useState('');
-  const [service,setService] = useState('');
-  const [date,setDate] = useState('');
-  const [msg,setMsg] = useState('');
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [service, setService] = useState("");
+  const [date, setDate] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [token, setToken] = useState(null);
 
   async function book(e) {
     e.preventDefault();
-    setMsg('');
+    setMessage("");
+    setToken(null);
 
-    if (!name || !phone || !service || !date) {
-      setMsg('সব তথ্য পূরণ করুন');
+    if (!name.trim() || !phone.trim() || !service || !date) {
+      setMessage("সব তথ্য পূরণ করুন।");
       return;
     }
 
-    setMsg('বুকিং সিস্টেম প্রস্তুত হচ্ছে।');
+    setLoading(true);
+
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/booking`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": import.meta.env.VITE_SUPABASE_ANON_KEY,
+          },
+          body: JSON.stringify({
+            name: name.trim(),
+            phone: phone.trim(),
+            service,
+            date,
+          }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || "বুকিং করা যায়নি।");
+      }
+
+      setToken(result.token);
+      setMessage("আপনার বুকিং সফল হয়েছে!");
+      setName("");
+      setPhone("");
+      setService("");
+      setDate("");
+    } catch (error) {
+      setMessage(error.message || "সমস্যা হয়েছে। আবার চেষ্টা করুন।");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
-    <main style={{maxWidth:450,margin:'30px auto',padding:20,fontFamily:'Arial'}}>
-      <h1>MediToken</h1>
-      <h2>অ্যাপয়েন্টমেন্ট বুকিং</h2>
+    <main className="booking-page">
+      <div className="booking-card">
+        <h1>MediToken</h1>
+        <h2>Book Your Appointment</h2>
+        <p>সহজেই আপনার অ্যাপয়েন্টমেন্ট বুক করুন।</p>
 
-      <form onSubmit={book}>
-        <p>রোগীর নাম</p>
-        <input value={name} onChange={e=>setName(e.target.value)} required />
+        <form onSubmit={book}>
+          <label>রোগীর নাম</label>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="আপনার নাম"
+            required
+          />
 
-        <p>মোবাইল নম্বর</p>
-        <input value={phone} onChange={e=>setPhone(e.target.value)} required />
+          <label>মোবাইল নম্বর</label>
+          <input
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="মোবাইল নম্বর"
+            required
+          />
 
-        <p>সেবা নির্বাচন</p>
-        <select value={service} onChange={e=>setService(e.target.value)} required>
-          <option value="">নির্বাচন করুন</option>
-          <option>General consultation</option>
-          <option>Dental check-up</option>
-          <option>Blood test</option>
-        </select>
+          <label>সেবা নির্বাচন</label>
+          <select
+            value={service}
+            onChange={(e) => setService(e.target.value)}
+            required
+          >
+            <option value="">সেবা নির্বাচন করুন</option>
+            <option value="General consultation">ডাক্তার দেখানো</option>
+            <option value="Dental check-up">ডেন্টাল চেকআপ</option>
+            <option value="Blood test">রক্ত পরীক্ষা</option>
+          </select>
 
-        <p>তারিখ</p>
-        <input type="date" value={date} onChange={e=>setDate(e.target.value)} required />
+          <label>তারিখ</label>
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            min={new Date().toISOString().split("T")[0]}
+            required
+          />
 
-        <p>
-          <button type="submit">বুকিং করুন</button>
-        </p>
-      </form>
+          <button type="submit" disabled={loading}>
+            {loading ? "অপেক্ষা করুন..." : "Book Appointment"}
+          </button>
+        </form>
 
-      {msg && <p>{msg}</p>}
+        {message && <p role="status">{message}</p>}
+
+        {token !== null && (
+          <div>
+            <h2>আপনার Token Number</h2>
+            <h1>{token}</h1>
+          </div>
+        )}
+      </div>
     </main>
   );
 }
