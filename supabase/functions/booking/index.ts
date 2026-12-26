@@ -56,17 +56,19 @@ Deno.serve(async (req) => {
       if (facilityError) throw facilityError;
       if (!facility) return json({ error: "এই Facility এখন Booking-এর জন্য চালু নয়" }, 404);
 
-      const [{ data: doctors, error: doctorsError }, { data: services, error: servicesError }] =
+      const [{ data: doctors, error: doctorsError }, { data: services, error: servicesError }, { data: doctorServices, error: mappingError }] =
         await Promise.all([
           supabase.from("doctors").select("id,doctor_name,specialty,available")
             .eq("facility_id", facilityId).eq("available", true).order("doctor_name"),
           supabase.from("services").select("id,name,category,description,price,is_active")
             .eq("facility_id", facilityId).eq("is_active", true).order("name"),
+          supabase.from("doctor_services").select("doctor_id,service_id").eq("facility_id", facilityId),
         ]);
 
       if (doctorsError) throw doctorsError;
       if (servicesError) throw servicesError;
-      return json({ doctors: doctors ?? [], services: services ?? [] });
+      if (mappingError) throw mappingError;
+      return json({ doctors: doctors ?? [], services: services ?? [], doctorServices: doctorServices ?? [] });
     }
 
     let body: Record<string, unknown>;
