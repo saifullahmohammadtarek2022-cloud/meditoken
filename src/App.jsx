@@ -961,6 +961,35 @@ function App() {
           </section>
         )}
 
+        {page === "doctor" && doctorProfile && (
+          <section style={css.card}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+              <div><h2 style={css.title}>Doctor Dashboard</h2><strong>{doctorProfile.doctor_name}</strong><div style={css.muted}>{doctorProfile.specialty || "Doctor"}</div></div>
+              <button style={css.red} onClick={logout}>Logout</button>
+            </div>
+            <h3>আমার সাপ্তাহিক চেম্বার শিডিউল</h3>
+            <p style={css.muted}>আপনার নিয়মিত কর্মদিবস, চেম্বারের সময় এবং প্রতি রোগীর সময় নির্ধারণ করুন।</p>
+            {scheduleDays.map((dayName, day) => {
+              const draft = currentScheduleDraft(doctorProfile.id, day);
+              return <div key={day} style={{ display: "grid", gridTemplateColumns: "minmax(70px,1fr) auto minmax(90px,1fr) minmax(90px,1fr) minmax(70px,1fr) auto", gap: 7, alignItems: "center", padding: "9px 0", borderBottom: "1px solid #eee" }}>
+                <strong style={{ fontSize: 13 }}>{dayName}</strong>
+                <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}><input type="checkbox" checked={draft.is_open} onChange={e => changeScheduleDraft(doctorProfile.id, day, { is_open: e.target.checked })} /> খোলা</label>
+                <input type="time" aria-label={dayName + " শুরু"} style={{ ...css.input, margin: 0, padding: 7 }} value={draft.start_time} disabled={!draft.is_open} onChange={e => changeScheduleDraft(doctorProfile.id, day, { start_time: e.target.value })} />
+                <input type="time" aria-label={dayName + " শেষ"} style={{ ...css.input, margin: 0, padding: 7 }} value={draft.end_time} disabled={!draft.is_open} onChange={e => changeScheduleDraft(doctorProfile.id, day, { end_time: e.target.value })} />
+                <input type="number" min="1" aria-label="প্রতি রোগীর মিনিট" style={{ ...css.input, margin: 0, padding: 7 }} value={draft.slot_duration_minutes} onChange={e => changeScheduleDraft(doctorProfile.id, day, { slot_duration_minutes: e.target.value })} />
+                <button type="button" style={{ ...css.button, margin: 0, padding: "8px 10px" }} onClick={() => saveDoctorDaySchedule(doctorProfile, day)}>Save</button>
+              </div>;
+            })}
+            <h3 style={{ marginTop: 24 }}>আমার Appointment</h3>
+            {data.appointments.map(appointment => (
+              <div key={appointment.id} style={{ borderTop: "1px solid #eee", padding: "12px 0", display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+                <div><strong>{patientName(appointment.patient_id)}</strong><div style={css.muted}>{data.patients.find(p => p.id === appointment.patient_id)?.phone || ""} · {appointment.service_name}</div><div style={css.muted}>{appointment.appointment_date} {appointment.appointment_time ? String(appointment.appointment_time).slice(0, 5) : ""} · Token {appointmentToken(appointment.id)}</div></div>
+                {appointment.status === "completed" ? <span className="status-pill good">Completed</span> : appointment.status === "cancelled" ? <span className="status-pill off">Cancelled</span> : <button type="button" style={css.button} onClick={() => completeDoctorAppointment(appointment.id)}>রোগী দেখা সম্পন্ন</button>}
+              </div>
+            ))}
+            {data.appointments.length === 0 && <p style={css.muted}>এখনো কোনো Appointment নেই।</p>}
+          </section>
+        )}
         {page === "admin" && session && (
           <section>
             <div style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
@@ -1118,6 +1147,10 @@ function App() {
                         {d.available ? "Available" : "Unavailable"}
                       </button>
                       <button style={css.red} onClick={() => deleteDoctor(d)}>Delete</button>
+                    </div>
+                    <div style={{ flexBasis: "100%", display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                      <input type="email" placeholder="ডাক্তারের Login Email" style={{ ...css.input, flex: 1, minWidth: 180, margin: 0 }} value={doctorEmailDrafts[d.id] || ""} onChange={e => setDoctorEmailDrafts(old => ({ ...old, [d.id]: e.target.value }))} />
+                      <button type="button" style={css.button} onClick={() => linkDoctorAccount(d)}>{d.auth_user_id ? "Login Account Update" : "Doctor Login Invite"}</button>
                     </div>
                   </div>
                 ))}
