@@ -4,7 +4,6 @@ import "./style.css";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || "https://wixofcaybivfdxdsrupq.supabase.co";
 const ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
-const FACILITY_ID = "1d869664-9b68-439f-be79-fe01f5400ec1";
 const SESSION_KEY = "meditoken_session";
 
 const today = () => {
@@ -68,6 +67,10 @@ function BrandLogo() {
 
 function App() {
   const [page, setPage] = useState("booking");
+  const [activeFacilityId, setActiveFacilityId] = useState("");
+  const [facilities, setFacilities] = useState([]);
+  const [isPlatformOwner, setIsPlatformOwner] = useState(false);
+  const [registration, setRegistration] = useState({ name: "", facility_type: "clinic" });
   const [session, setSession] = useState(() => {
     try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); }
     catch { return null; }
@@ -77,6 +80,7 @@ function App() {
   const [busy, setBusy] = useState(false);
 
   const [catalog, setCatalog] = useState({ doctors: [], services: [] });
+  const [publicFacilities, setPublicFacilities] = useState([]);
   const [form, setForm] = useState({
     name: "", phone: "", service: "", doctor_id: "", date: today()
   });
@@ -84,6 +88,7 @@ function App() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [authMode, setAuthMode] = useState("login");
 
   const [tab, setTab] = useState("queue");
   const [data, setData] = useState({
@@ -91,7 +96,9 @@ function App() {
   });
 
   const [doctorForm, setDoctorForm] = useState({ doctor_name: "", specialty: "" });
+  const [editingDoctorId, setEditingDoctorId] = useState(null);
   const [serviceForm, setServiceForm] = useState({ name: "", category: "general", price: "" });
+  const [editingServiceId, setEditingServiceId] = useState(null);
 
   const message = (text) => {
     setNotice(text);
@@ -99,9 +106,10 @@ function App() {
   };
 
   const loadCatalog = useCallback(async () => {
+    setCatalog({ doctors: [], services: [] });
     try {
       const res = await fetch(
-        `${SUPABASE_URL}/functions/v1/booking?facility_id=${FACILITY_ID}`,
+        `${SUPABASE_URL}/functions/v1/booking?facility_id=${activeFacilityId}`,
         { headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}` } }
       );
       const result = await res.json();
@@ -114,11 +122,23 @@ function App() {
     } catch (err) {
       message("ডাক্তার/সার্ভিস লোড হয়নি: " + err.message);
     }
-  }, []);
+  }, [activeFacilityId]);
 
-  useEffect(() => {
-    loadCatalog();
-  }, [loadCatalog]);
+  const loadPublicFacilities = useCallback(async () => {
+    try {
+      const res = await fetch(SUPABASE_URL + "/functions/v1/booking", {
+        headers: { apikey: ANON_KEY, Authorization: "Bearer " + ANON_KEY }
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || "Facility list পাওয়া যায়নি");
+      const rows = Array.isArray(result.facilities) ? result.facilities : [];
+      setPublicFacilities(rows);
+      if (rows.length && !rows.some(f => f.id === activeFacilityId)) setActiveFacilityId(rows[0].id);
+    } catch (err) { message("Facility list লোড হয়নি: " + err.message); }
+  }, [activeFacilityId]);
+
+  useEffect(() => { loadPublicFacilities(); }, [loadPublicFacilities]);
+  useEffect(() => { if (activeFacilityId) loadCatalog(); }, [loadCatalog, activeFacilityId]);
 
   const submitBooking = async (e) => {
     e.preventDefault();
@@ -135,7 +155,7 @@ function App() {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          facility_id: FACILITY_ID,
+          facility_id: activeFacilityId,
           name: form.name.trim(),
           phone: form.phone.trim(),
           service: form.service,
@@ -174,14 +194,14 @@ function App() {
       const auth = await res.json();
       if (!res.ok) throw new Error(auth.msg || auth.message || "Login failed");
 
-      const facilities = await api(
-        `facilities?id=eq.${FACILITY_ID}&select=id,name,owner_id`,
+      const ownerCheck = await api("rpc/is_platform_owner", auth.access_token, { method: "POST", body: "{}" });
+      const platformOwner = ownerCheck === true;
+      const facilityRows = await api(
+        platformOwner
+          ? "facilities?select=id,name,owner_id,is_approved,is_published&order=created_at.asc"
+          : `facilities?owner_id=eq.${auth.user.id}&select=id,name,owner_id,is_approved,is_published&order=created_at.asc`,
         auth.access_token
       );
-
-      if (!facilities?.length || facilities[0].owner_id !== auth.user.id) {
-        throw new Error("এই অ্যাকাউন্টের Admin Access নেই");
-      }
 
       const saved = {
         access_token: auth.access_token,
@@ -189,10 +209,45 @@ function App() {
         user: auth.user
       };
 
+      setFacilities(facilityRows || []);
+      setIsPlatformOwner(platformOwner);
+      const firstApprovedFacility = (facilityRows || []).find(f => f.is_approved) || facilityRows?.[0];
+      if (firstApprovedFacility) setActiveFacilityId(firstApprovedFacility.id);
       localStorage.setItem(SESSION_KEY, JSON.stringify(saved));
       setSession(saved);
-      setPage("admin");
-      message("Admin Login সফল হয়েছে");
+      setPage(platformOwner ? "platform" : ((facilityRows || []).some(f => f.is_approved) ? "admin" : (facilityRows.length ? "pending" : "register")));
+      message(platformOwner ? "Platform Owner Login সফল হয়েছে" : "Login সফল হয়েছে");
+    } catch (err) {
+      message(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signup = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setNotice("");
+    try {
+      const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
+        method: "POST",
+        headers: { apikey: ANON_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password })
+      });
+      const auth = await res.json();
+      if (!res.ok) throw new Error(auth.msg || auth.message || auth.error_description || "Account তৈরি করা যায়নি");
+      if (auth.access_token && auth.user) {
+        const saved = { access_token: auth.access_token, refresh_token: auth.refresh_token, user: auth.user };
+        localStorage.setItem(SESSION_KEY, JSON.stringify(saved));
+        setSession(saved);
+        setFacilities([]);
+        setIsPlatformOwner(false);
+        setPage("register");
+        message("Account তৈরি হয়েছে। এখন Hospital / Clinic Registration জমা দিন।");
+      } else {
+        setAuthMode("login");
+        message("Account তৈরি হয়েছে। Email verification সম্পন্ন করে Login করুন।");
+      }
     } catch (err) {
       message(err.message);
     } finally {
@@ -203,8 +258,116 @@ function App() {
   const logout = () => {
     localStorage.removeItem(SESSION_KEY);
     setSession(null);
+    setFacilities([]);
+    setIsPlatformOwner(false);
     setPage("booking");
     message("Logout হয়েছে");
+  };
+
+  // Restore the signed-in user's role and facility list after a page refresh.
+  useEffect(() => {
+    if (!session?.access_token || !session?.user?.id) return;
+    let cancelled = false;
+
+    const restoreSession = async () => {
+      try {
+        let currentSession = session;
+        const tokenPart = session.access_token.split(".")[1] || "";
+        const normalizedToken = tokenPart.replace(/-/g, "+").replace(/_/g, "/");
+        const paddedToken = normalizedToken.padEnd(Math.ceil(normalizedToken.length / 4) * 4, "=");
+        const payload = JSON.parse(atob(paddedToken));
+        if (payload.exp && payload.exp * 1000 < Date.now() + 60000 && session.refresh_token) {
+          const refreshResponse = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+            method: "POST",
+            headers: { apikey: ANON_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({ refresh_token: session.refresh_token })
+          });
+          const refreshed = await refreshResponse.json();
+          if (!refreshResponse.ok) throw new Error(refreshed.msg || refreshed.message || "Session expired");
+          currentSession = {
+            access_token: refreshed.access_token,
+            refresh_token: refreshed.refresh_token,
+            user: refreshed.user
+          };
+          localStorage.setItem(SESSION_KEY, JSON.stringify(currentSession));
+          if (!cancelled) setSession(currentSession);
+        }
+
+        const ownerCheck = await api("rpc/is_platform_owner", currentSession.access_token, {
+          method: "POST",
+          body: "{}"
+        });
+        const platformOwner = ownerCheck === true;
+        const rows = await api(
+          platformOwner
+            ? "facilities?select=id,name,owner_id,is_approved,is_published&order=created_at.asc"
+            : `facilities?owner_id=eq.${currentSession.user.id}&select=id,name,owner_id,is_approved,is_published&order=created_at.asc`,
+          currentSession.access_token
+        );
+
+        if (cancelled) return;
+        const facilityRows = rows || [];
+        setFacilities(facilityRows);
+        setIsPlatformOwner(platformOwner);
+        const selected = facilityRows.find(f => f.is_approved) || facilityRows[0];
+        if (selected) setActiveFacilityId(selected.id);
+        setPage(platformOwner ? "platform" : (facilityRows.some(f => f.is_approved) ? "admin" : (facilityRows.length ? "pending" : "register")));
+      } catch (err) {
+        if (!cancelled) {
+          localStorage.removeItem(SESSION_KEY);
+          setSession(null);
+          setFacilities([]);
+          setIsPlatformOwner(false);
+          setPage("login");
+          message("Session শেষ হয়েছে। আবার Login করুন।");
+        }
+      }
+    };
+
+    restoreSession();
+    return () => { cancelled = true; };
+  }, [session?.access_token, session?.user?.id]);
+
+  const registerFacility = async (e) => {
+    e.preventDefault();
+    if (!session?.access_token) {
+      message("Registration করতে Admin Login করুন");
+      setPage("login");
+      return;
+    }
+    try {
+      await api("facilities", session.access_token, {
+        method: "POST",
+        body: JSON.stringify({
+          name: registration.name.trim(),
+          facility_type: registration.facility_type,
+          owner_id: session.user.id,
+          is_approved: false,
+          is_published: false
+        })
+      });
+      setRegistration({ name: "", facility_type: "clinic" });
+      const rows = await api(`facilities?owner_id=eq.${session.user.id}&select=id,name,owner_id,is_approved,is_published&order=created_at.asc`, session.access_token);
+      setFacilities(rows || []);
+      setPage("pending");
+      message("Registration জমা হয়েছে। Platform Owner-এর Approval অপেক্ষা করুন।");
+    } catch (err) {
+      message("Registration হয়নি: " + err.message);
+    }
+  };
+
+  const approveFacility = async (facility) => {
+    try {
+      await api(`facilities?id=eq.${facility.id}`, session.access_token, {
+        method: "PATCH",
+        body: JSON.stringify({ is_approved: true, is_published: true })
+      });
+      const rows = await api("facilities?select=id,name,owner_id,is_approved,is_published&order=created_at.asc", session.access_token);
+      setFacilities(rows || []);
+      message("Facility Approved ও Published হয়েছে");
+    } catch (err) {
+      message("Approval হয়নি: " + err.message);
+    }
   };
 
   const loadDashboard = useCallback(async () => {
@@ -214,11 +377,11 @@ function App() {
     try {
       const token = session.access_token;
       const [appointments, doctors, services, tokens, patients] = await Promise.all([
-        api(`appointments?facility_id=eq.${FACILITY_ID}&select=*&order=created_at.desc`, token),
-        api(`doctors?facility_id=eq.${FACILITY_ID}&select=*&order=doctor_name.asc`, token),
-        api(`services?facility_id=eq.${FACILITY_ID}&select=*&order=name.asc`, token),
-        api(`tokens?facility_id=eq.${FACILITY_ID}&token_date=eq.${today()}&select=*&order=token_number.asc`, token),
-        api(`patients?facility_id=eq.${FACILITY_ID}&select=*`, token)
+        api(`appointments?facility_id=eq.${activeFacilityId}&select=*&order=created_at.desc`, token),
+        api(`doctors?facility_id=eq.${activeFacilityId}&select=*&order=doctor_name.asc`, token),
+        api(`services?facility_id=eq.${activeFacilityId}&select=*&order=name.asc`, token),
+        api(`tokens?facility_id=eq.${activeFacilityId}&token_date=eq.${today()}&select=*&order=token_number.asc`, token),
+        api(`patients?facility_id=eq.${activeFacilityId}&select=*`, token)
       ]);
 
       setData({ appointments, doctors, services, tokens, patients });
@@ -227,7 +390,7 @@ function App() {
     } finally {
       setBusy(false);
     }
-  }, [session]);
+  }, [session, activeFacilityId]);
 
   useEffect(() => {
     if (session && page === "admin") loadDashboard();
@@ -236,7 +399,7 @@ function App() {
   const updateAppointment = async (id, status) => {
     try {
       await api(
-        `appointments?id=eq.${id}&facility_id=eq.${FACILITY_ID}`,
+        `appointments?id=eq.${id}&facility_id=eq.${activeFacilityId}`,
         session.access_token,
         { method: "PATCH", body: JSON.stringify({ status }) }
       );
@@ -297,29 +460,53 @@ function App() {
     if (!doctorForm.doctor_name.trim()) return;
 
     try {
-      await api("doctors", session.access_token, {
-        method: "POST",
-        body: JSON.stringify({
-          facility_id: FACILITY_ID,
-          doctor_name: doctorForm.doctor_name.trim(),
-          specialty: doctorForm.specialty.trim() || "General",
-          available: true
-        })
-      });
-
+      const doctorPayload = {
+        doctor_name: doctorForm.doctor_name.trim(),
+        specialty: doctorForm.specialty.trim() || "General"
+      };
+      if (editingDoctorId) {
+        await api(`doctors?id=eq.${editingDoctorId}&facility_id=eq.${activeFacilityId}`, session.access_token, {
+          method: "PATCH", body: JSON.stringify(doctorPayload)
+        });
+      } else {
+        await api("doctors", session.access_token, {
+          method: "POST",
+          body: JSON.stringify({ ...doctorPayload, facility_id: activeFacilityId, available: true })
+        });
+      }
       setDoctorForm({ doctor_name: "", specialty: "" });
+      setEditingDoctorId(null);
       await loadDashboard();
       await loadCatalog();
-      message("নতুন ডাক্তার যোগ হয়েছে");
+      message(editingDoctorId ? "ডাক্তারের তথ্য আপডেট হয়েছে" : "নতুন ডাক্তার যোগ হয়েছে");
     } catch (err) {
       message(err.message);
+    }
+  };
+
+  const editDoctor = (doctor) => {
+    setDoctorForm({ doctor_name: doctor.doctor_name || "", specialty: doctor.specialty || "" });
+    setEditingDoctorId(doctor.id);
+    setTab("doctors");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const deleteDoctor = async (doctor) => {
+    if (!window.confirm(`${doctor.doctor_name} মুছে ফেলতে চান? আগে কোনো Appointment/Token থাকলে মুছতে পারবে না; তখন Unavailable করুন।`)) return;
+    try {
+      await api(`doctors?id=eq.${doctor.id}&facility_id=eq.${activeFacilityId}`, session.access_token, { method: "DELETE" });
+      await loadDashboard();
+      await loadCatalog();
+      message("ডাক্তার মুছে ফেলা হয়েছে");
+    } catch (err) {
+      message("ডাক্তারটির পুরোনো Appointment/Token থাকায় মুছতে পারিনি। Unavailable করে রাখুন।");
     }
   };
 
   const toggleDoctor = async (doctor) => {
     try {
       await api(
-        `doctors?id=eq.${doctor.id}&facility_id=eq.${FACILITY_ID}`,
+        `doctors?id=eq.${doctor.id}&facility_id=eq.${activeFacilityId}`,
         session.access_token,
         { method: "PATCH", body: JSON.stringify({ available: !doctor.available }) }
       );
@@ -336,30 +523,54 @@ function App() {
     if (!serviceForm.name.trim()) return;
 
     try {
-      await api("services", session.access_token, {
-        method: "POST",
-        body: JSON.stringify({
-          facility_id: FACILITY_ID,
-          name: serviceForm.name.trim(),
-          category: serviceForm.category || "general",
-          price: serviceForm.price ? Number(serviceForm.price) : 0,
-          is_active: true
-        })
-      });
-
+      const servicePayload = {
+        name: serviceForm.name.trim(),
+        category: serviceForm.category || "general",
+        price: serviceForm.price ? Number(serviceForm.price) : 0
+      };
+      if (editingServiceId) {
+        await api(`services?id=eq.${editingServiceId}&facility_id=eq.${activeFacilityId}`, session.access_token, {
+          method: "PATCH", body: JSON.stringify(servicePayload)
+        });
+      } else {
+        await api("services", session.access_token, {
+          method: "POST",
+          body: JSON.stringify({ ...servicePayload, facility_id: activeFacilityId, is_active: true })
+        });
+      }
       setServiceForm({ name: "", category: "general", price: "" });
+      setEditingServiceId(null);
       await loadDashboard();
       await loadCatalog();
-      message("নতুন Service যোগ হয়েছে");
+      message(editingServiceId ? "Service আপডেট হয়েছে" : "নতুন Service যোগ হয়েছে");
     } catch (err) {
       message(err.message);
+    }
+  };
+
+  const editService = (service) => {
+    setServiceForm({ name: service.name || "", category: service.category || "general", price: String(service.price ?? "") });
+    setEditingServiceId(service.id);
+    setTab("services");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const deleteService = async (service) => {
+    if (!window.confirm(`“${service.name}” Service স্থায়ীভাবে মুছে ফেলতে চান?`)) return;
+    try {
+      await api(`services?id=eq.${service.id}&facility_id=eq.${activeFacilityId}`, session.access_token, { method: "DELETE" });
+      await loadDashboard();
+      await loadCatalog();
+      message("Service মুছে ফেলা হয়েছে");
+    } catch (err) {
+      message("Service মুছতে পারিনি: " + err.message);
     }
   };
 
   const toggleService = async (service) => {
     try {
       await api(
-        `services?id=eq.${service.id}&facility_id=eq.${FACILITY_ID}`,
+        `services?id=eq.${service.id}&facility_id=eq.${activeFacilityId}`,
         session.access_token,
         { method: "PATCH", body: JSON.stringify({ is_active: !service.is_active }) }
       );
@@ -391,14 +602,15 @@ function App() {
   ];
 
   return (
-    <div style={css.page}>
+    <div className="app-shell" style={css.page}>
       <div style={css.wrap}>
-        <header style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+        <header className="app-header" style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <BrandLogo />
           <div>
             <button style={css.button} onClick={() => setPage("booking")}>Patient Booking</button>
-            <button style={css.button} onClick={() => setPage(session ? "admin" : "login")}>
-              {session ? "Dashboard" : "Admin Login"}
+            <button style={css.button} onClick={() => setPage("register")}>Facility Registration</button>
+            <button style={css.button} onClick={() => setPage(session ? (isPlatformOwner ? "platform" : "admin") : "login")}>
+              {session ? (isPlatformOwner ? "Platform Owner" : "Dashboard") : "Admin Login"}
             </button>
           </div>
         </header>
@@ -411,9 +623,14 @@ function App() {
         )}
 
         {page === "booking" && (
-          <section style={css.card}>
+          <section className="booking-card" style={css.card}>
             <h2 style={css.title}>Book Your Appointment</h2>
             <p style={css.muted}>আপনার তথ্য দিয়ে অ্যাপয়েন্টমেন্ট বুক করুন।</p>
+            <label style={css.field}>Hospital / Clinic নির্বাচন করুন</label>
+            <select style={css.input} value={activeFacilityId} onChange={e => { setActiveFacilityId(e.target.value); setForm({ ...form, service: "", doctor_id: "" }); }}>
+              {publicFacilities.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+            {publicFacilities.length === 0 && <p style={css.muted}>এখন কোনো Approved ও Published Facility পাওয়া যায়নি।</p>}
 
             {bookingResult && (
               <div style={{ background: "#e4f2e9", padding: 16, borderRadius: 10, marginBottom: 18 }}>
@@ -460,27 +677,86 @@ function App() {
                 value={form.date}
                 onChange={e => setForm({ ...form, date: e.target.value })} />
 
-              <button style={{ ...css.button, width: "100%", padding: 15 }} disabled={busy}>
+              <button style={{ ...css.button, width: "100%", padding: 15 }} disabled={busy || !activeFacilityId || publicFacilities.length === 0}>
                 {busy ? "Booking হচ্ছে..." : "Confirm Appointment"}
               </button>
             </form>
           </section>
         )}
 
+        {page === "register" && (
+          <section style={{ ...css.card, maxWidth: 560, margin: "25px auto" }}>
+            <h2 style={css.title}>Hospital / Clinic Registration</h2>
+            <p style={css.muted}>প্রথমে Admin Login করুন, তারপর আপনার প্রতিষ্ঠানের তথ্য জমা দিন।</p>
+            {!session ? (
+              <button style={css.button} onClick={() => setPage("login")}>Admin Login করে Registration করুন</button>
+            ) : (
+              <form onSubmit={registerFacility}>
+                <label style={css.field}>প্রতিষ্ঠানের নাম</label>
+                <input style={css.input} required maxLength={120} value={registration.name}
+                  onChange={e => setRegistration({ ...registration, name: e.target.value })}
+                  placeholder="Hospital / Clinic name" />
+                <label style={css.field}>প্রতিষ্ঠানের ধরন</label>
+                <select style={css.input} value={registration.facility_type}
+                  onChange={e => setRegistration({ ...registration, facility_type: e.target.value })}>
+                  <option value="clinic">Clinic</option>
+                  <option value="dental">Dental</option>
+                  <option value="pathology">Pathology</option>
+                </select>
+                <button style={css.button} disabled={busy}>Registration জমা দিন</button>
+              </form>
+            )}
+          </section>
+        )}
+
+        {page === "pending" && session && (
+          <section style={css.card}>
+            <h2 style={css.title}>আপনার Registration Pending</h2>
+            <p>Platform Owner অনুমোদন না দেওয়া পর্যন্ত Facility Admin Dashboard চালু হবে না।</p>
+            {facilities.map(f => <p key={f.id}><strong>{f.name}</strong> — {f.is_approved ? "Approved" : "Pending"}</p>)}
+            <button style={css.button} onClick={() => setPage("register")}>আরেকটি Facility যোগ করুন</button>
+            <button style={css.red} onClick={logout}>Logout</button>
+          </section>
+        )}
+
+        {page === "platform" && session && isPlatformOwner && (
+          <section style={css.card}>
+            <h2 style={css.title}>Platform Owner Dashboard</h2>
+            <p style={css.muted}>সব Hospital / Clinic Registration ও Approval পরিচালনা করুন।</p>
+            {facilities.map(f => (
+              <div key={f.id} style={{ padding: 14, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                <div>
+                  <strong>{f.name}</strong>
+                  <div style={css.muted}>{f.is_approved ? "Approved" : "Pending"} · {f.is_published ? "Published" : "Unpublished"}</div>
+                </div>
+                <div>
+                  {!f.is_approved && <button style={css.button} onClick={() => approveFacility(f)}>Approve & Publish</button>}
+                  {f.is_approved && <button style={css.button} onClick={() => { setActiveFacilityId(f.id); setPage("admin"); }}>Open Facility</button>}
+                </div>
+              </div>
+            ))}
+            <button style={css.red} onClick={logout}>Logout</button>
+          </section>
+        )}
+
         {page === "login" && (
           <section style={{ ...css.card, maxWidth: 450, margin: "30px auto" }}>
-            <h2 style={css.title}>Admin Login</h2>
-            <form onSubmit={login}>
+            <h2 style={css.title}>{authMode === "signup" ? "Facility Admin Account তৈরি করুন" : "Admin Login"}</h2>
+            <p style={css.muted}>{authMode === "signup" ? "প্রথমে account তৈরি করুন, তারপর প্রতিষ্ঠানের তথ্য জমা দিন।" : "আগে account না থাকলে Sign Up করুন।"}</p>
+            <form onSubmit={authMode === "signup" ? signup : login}>
               <label style={css.field}>Email</label>
               <input style={css.input} type="email" required value={email}
                 onChange={e => setEmail(e.target.value)} placeholder="Admin email" />
               <label style={css.field}>Password</label>
-              <input style={css.input} type="password" required value={password}
-                onChange={e => setPassword(e.target.value)} placeholder="Password" />
+              <input style={css.input} type="password" required minLength={6} value={password}
+                onChange={e => setPassword(e.target.value)} placeholder="Password (কমপক্ষে ৬ অক্ষর)" />
               <button style={{ ...css.button, width: "100%" }} disabled={busy}>
-                {busy ? "Login হচ্ছে..." : "Login"}
+                {busy ? "অপেক্ষা করুন..." : authMode === "signup" ? "Create Account" : "Login"}
               </button>
             </form>
+            <button style={{ ...css.button, width: "100%", background: "#687572" }} onClick={() => setAuthMode(authMode === "signup" ? "login" : "signup")}>
+              {authMode === "signup" ? "আগে Account আছে? Login করুন" : "নতুন Admin? Sign Up করুন"}
+            </button>
           </section>
         )}
 
@@ -489,9 +765,14 @@ function App() {
             <div style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
               <div>
                 <h2 style={css.title}>Admin Dashboard</h2>
-                <div style={css.muted}>MediToken Demo · {today()}</div>
+                <div style={css.muted}>{facilities.find(f => f.id === activeFacilityId)?.name || "Facility"} · {today()}</div>
               </div>
-              <div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                {facilities.filter(f => f.is_approved).length > 1 && (
+                  <select aria-label="Facility নির্বাচন" style={{ ...css.input, width: "auto", minWidth: 180, margin: 4 }} value={activeFacilityId} onChange={e => { setData({ appointments: [], doctors: [], services: [], tokens: [], patients: [] }); setActiveFacilityId(e.target.value); }}>
+                    {facilities.filter(f => f.is_approved).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                  </select>
+                )}
                 <button style={css.button} onClick={loadDashboard}>Refresh</button>
                 <button style={css.red} onClick={logout}>Logout</button>
               </div>
@@ -620,16 +901,21 @@ function App() {
                   <input style={css.input} value={doctorForm.specialty}
                     onChange={e => setDoctorForm({ ...doctorForm, specialty: e.target.value })}
                     placeholder="General Medicine" />
-                  <button style={css.button} disabled={busy}>Add Doctor</button>
+                  <button style={css.button} disabled={busy}>{editingDoctorId ? "Save Doctor" : "Add Doctor"}</button>
+                  {editingDoctorId && <button type="button" style={{ ...css.button, background: "#687572" }} onClick={() => { setEditingDoctorId(null); setDoctorForm({ doctor_name: "", specialty: "" }); }}>Cancel Edit</button>}
                 </form>
 
                 <hr style={{ border: 0, borderTop: "1px solid #eee", margin: "20px 0" }} />
                 {data.doctors.map(d => (
                   <div key={d.id} style={{ padding: 12, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                     <div><strong>{d.doctor_name}</strong><div style={css.muted}>{d.specialty}</div></div>
-                    <button style={d.available ? css.button : css.red} onClick={() => toggleDoctor(d)}>
-                      {d.available ? "Available" : "Unavailable"}
-                    </button>
+                    <div>
+                      <button style={css.button} onClick={() => editDoctor(d)}>Edit</button>
+                      <button style={d.available ? css.button : css.red} onClick={() => toggleDoctor(d)}>
+                        {d.available ? "Available" : "Unavailable"}
+                      </button>
+                      <button style={css.red} onClick={() => deleteDoctor(d)}>Delete</button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -651,7 +937,8 @@ function App() {
                   <input style={css.input} type="number" min="0" value={serviceForm.price}
                     onChange={e => setServiceForm({ ...serviceForm, price: e.target.value })}
                     placeholder="0" />
-                  <button style={css.button} disabled={busy}>Add Service</button>
+                  <button style={css.button} disabled={busy}>{editingServiceId ? "Save Service" : "Add Service"}</button>
+                  {editingServiceId && <button type="button" style={{ ...css.button, background: "#687572" }} onClick={() => { setEditingServiceId(null); setServiceForm({ name: "", category: "general", price: "" }); }}>Cancel Edit</button>}
                 </form>
 
                 <hr style={{ border: 0, borderTop: "1px solid #eee", margin: "20px 0" }} />
@@ -661,9 +948,13 @@ function App() {
                       <strong>{s.name}</strong>
                       <div style={css.muted}>{s.category} · ৳{s.price || 0}</div>
                     </div>
-                    <button style={s.is_active ? css.button : css.red} onClick={() => toggleService(s)}>
-                      {s.is_active ? "Active" : "Inactive"}
-                    </button>
+                    <div>
+                      <button style={css.button} onClick={() => editService(s)}>Edit</button>
+                      <button style={s.is_active ? css.button : css.red} onClick={() => toggleService(s)}>
+                        {s.is_active ? "Active" : "Inactive"}
+                      </button>
+                      <button style={css.red} onClick={() => deleteService(s)}>Delete</button>
+                    </div>
                   </div>
                 ))}
               </div>
