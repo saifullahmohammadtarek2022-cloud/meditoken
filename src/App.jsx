@@ -602,7 +602,7 @@ function App() {
   ];
 
   return (
-    <div style={css.page}>
+    <div className="app-shell" style={css.page}>
       <div style={css.wrap}>
         <header className="app-header" style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <BrandLogo />
