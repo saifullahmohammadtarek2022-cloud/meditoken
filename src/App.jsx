@@ -270,27 +270,25 @@ function App() {
     const restoreSession = async () => {
       try {
         let currentSession = session;
-        try {
-          const payload = JSON.parse(atob(session.access_token.split(".")[1]));
-          if (payload.exp && payload.exp * 1000 < Date.now() + 60000 && session.refresh_token) {
-            const refreshResponse = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
-              method: "POST",
-              headers: { apikey: ANON_KEY, "Content-Type": "application/json" },
-              body: JSON.stringify({ refresh_token: session.refresh_token })
-            });
-            const refreshed = await refreshResponse.json();
-            if (!refreshResponse.ok) throw new Error(refreshed.msg || refreshed.message || "Session expired");
-            currentSession = {
-              access_token: refreshed.access_token,
-              refresh_token: refreshed.refresh_token,
-              user: refreshed.user
-            };
-            localStorage.setItem(SESSION_KEY, JSON.stringify(currentSession));
-            if (!cancelled) setSession(currentSession);
-          }
-        } catch (tokenError) {
-          if (tokenError instanceof SyntaxError) throw tokenError;
-          throw tokenError;
+        const tokenPart = session.access_token.split(".")[1] || "";
+        const normalizedToken = tokenPart.replace(/-/g, "+").replace(/_/g, "/");
+        const paddedToken = normalizedToken.padEnd(Math.ceil(normalizedToken.length / 4) * 4, "=");
+        const payload = JSON.parse(atob(paddedToken));
+        if (payload.exp && payload.exp * 1000 < Date.now() + 60000 && session.refresh_token) {
+          const refreshResponse = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+            method: "POST",
+            headers: { apikey: ANON_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({ refresh_token: session.refresh_token })
+          });
+          const refreshed = await refreshResponse.json();
+          if (!refreshResponse.ok) throw new Error(refreshed.msg || refreshed.message || "Session expired");
+          currentSession = {
+            access_token: refreshed.access_token,
+            refresh_token: refreshed.refresh_token,
+            user: refreshed.user
+          };
+          localStorage.setItem(SESSION_KEY, JSON.stringify(currentSession));
+          if (!cancelled) setSession(currentSession);
         }
 
         const ownerCheck = await api("rpc/is_platform_owner", currentSession.access_token, {
