@@ -88,6 +88,7 @@ function App() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [authMode, setAuthMode] = useState("login");
 
   const [tab, setTab] = useState("queue");
   const [data, setData] = useState({
@@ -118,7 +119,7 @@ function App() {
     } catch (err) {
       message("ডাক্তার/সার্ভিস লোড হয়নি: " + err.message);
     }
-  }, []);
+  }, [activeFacilityId]);
 
   const loadPublicFacilities = useCallback(async () => {
     try {
@@ -219,6 +220,37 @@ function App() {
     }
   };
 
+  const signup = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setNotice("");
+    try {
+      const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
+        method: "POST",
+        headers: { apikey: ANON_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password })
+      });
+      const auth = await res.json();
+      if (!res.ok) throw new Error(auth.msg || auth.message || auth.error_description || "Account তৈরি করা যায়নি");
+      if (auth.access_token && auth.user) {
+        const saved = { access_token: auth.access_token, refresh_token: auth.refresh_token, user: auth.user };
+        localStorage.setItem(SESSION_KEY, JSON.stringify(saved));
+        setSession(saved);
+        setFacilities([]);
+        setIsPlatformOwner(false);
+        setPage("register");
+        message("Account তৈরি হয়েছে। এখন Hospital / Clinic Registration জমা দিন।");
+      } else {
+        setAuthMode("login");
+        message("Account তৈরি হয়েছে। Email verification সম্পন্ন করে Login করুন।");
+      }
+    } catch (err) {
+      message(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const logout = () => {
     localStorage.removeItem(SESSION_KEY);
     setSession(null);
@@ -290,7 +322,7 @@ function App() {
     } finally {
       setBusy(false);
     }
-  }, [session]);
+  }, [session, activeFacilityId]);
 
   useEffect(() => {
     if (session && page === "admin") loadDashboard();
@@ -593,18 +625,22 @@ function App() {
 
         {page === "login" && (
           <section style={{ ...css.card, maxWidth: 450, margin: "30px auto" }}>
-            <h2 style={css.title}>Admin Login</h2>
-            <form onSubmit={login}>
+            <h2 style={css.title}>{authMode === "signup" ? "Facility Admin Account তৈরি করুন" : "Admin Login"}</h2>
+            <p style={css.muted}>{authMode === "signup" ? "প্রথমে account তৈরি করুন, তারপর প্রতিষ্ঠানের তথ্য জমা দিন।" : "আগে account না থাকলে Sign Up করুন।"}</p>
+            <form onSubmit={authMode === "signup" ? signup : login}>
               <label style={css.field}>Email</label>
               <input style={css.input} type="email" required value={email}
                 onChange={e => setEmail(e.target.value)} placeholder="Admin email" />
               <label style={css.field}>Password</label>
-              <input style={css.input} type="password" required value={password}
-                onChange={e => setPassword(e.target.value)} placeholder="Password" />
+              <input style={css.input} type="password" required minLength={6} value={password}
+                onChange={e => setPassword(e.target.value)} placeholder="Password (কমপক্ষে ৬ অক্ষর)" />
               <button style={{ ...css.button, width: "100%" }} disabled={busy}>
-                {busy ? "Login হচ্ছে..." : "Login"}
+                {busy ? "অপেক্ষা করুন..." : authMode === "signup" ? "Create Account" : "Login"}
               </button>
             </form>
+            <button style={{ ...css.button, width: "100%", background: "#687572" }} onClick={() => setAuthMode(authMode === "signup" ? "login" : "signup")}>
+              {authMode === "signup" ? "আগে Account আছে? Login করুন" : "নতুন Admin? Sign Up করুন"}
+            </button>
           </section>
         )}
 
@@ -615,7 +651,12 @@ function App() {
                 <h2 style={css.title}>Admin Dashboard</h2>
                 <div style={css.muted}>{facilities.find(f => f.id === activeFacilityId)?.name || "Facility"} · {today()}</div>
               </div>
-              <div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                {facilities.filter(f => f.is_approved).length > 1 && (
+                  <select aria-label="Facility নির্বাচন" style={{ ...css.input, width: "auto", minWidth: 180, margin: 4 }} value={activeFacilityId} onChange={e => setActiveFacilityId(e.target.value)}>
+                    {facilities.filter(f => f.is_approved).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                  </select>
+                )}
                 <button style={css.button} onClick={loadDashboard}>Refresh</button>
                 <button style={css.red} onClick={logout}>Logout</button>
               </div>
