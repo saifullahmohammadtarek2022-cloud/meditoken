@@ -73,6 +73,8 @@ function App() {
   const [activeFacilityId, setActiveFacilityId] = useState("");
   const [facilities, setFacilities] = useState([]);
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
+  const [doctorProfile, setDoctorProfile] = useState(null);
+  const [doctorEmailDrafts, setDoctorEmailDrafts] = useState({});
   const [registration, setRegistration] = useState({ name: "", facility_type: "clinic" });
   const [session, setSession] = useState(() => {
     try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); }
@@ -222,6 +224,14 @@ function App() {
       const auth = await res.json();
       if (!res.ok) throw new Error(auth.msg || auth.message || "Login failed");
 
+      const linkedDoctors = await api("doctors?auth_user_id=eq." + auth.user.id + "&select=id,facility_id,doctor_name,specialty", auth.access_token);
+      if (linkedDoctors?.length) {
+        const savedDoctor = { access_token: auth.access_token, refresh_token: auth.refresh_token, user: auth.user };
+        setDoctorProfile(linkedDoctors[0]); setFacilities([]); setIsPlatformOwner(false);
+        setActiveFacilityId(linkedDoctors[0].facility_id); localStorage.setItem(SESSION_KEY, JSON.stringify(savedDoctor));
+        setSession(savedDoctor); setPage("doctor"); message("Doctor Login সফল হয়েছে"); return;
+      }
+      setDoctorProfile(null);
       const ownerCheck = await api("rpc/is_platform_owner", auth.access_token, { method: "POST", body: "{}" });
       const platformOwner = ownerCheck === true;
       const facilityRows = await api(
@@ -288,6 +298,7 @@ function App() {
     setSession(null);
     setFacilities([]);
     setIsPlatformOwner(false);
+    setDoctorProfile(null);
     setPage("booking");
     message("Logout হয়েছে");
   };
@@ -321,6 +332,12 @@ function App() {
           if (!cancelled) setSession(currentSession);
         }
 
+        const linkedDoctors = await api("doctors?auth_user_id=eq." + currentSession.user.id + "&select=id,facility_id,doctor_name,specialty", currentSession.access_token);
+        if (linkedDoctors?.length) {
+          if (!cancelled) { setDoctorProfile(linkedDoctors[0]); setFacilities([]); setIsPlatformOwner(false); setActiveFacilityId(linkedDoctors[0].facility_id); }
+          return;
+        }
+        if (!cancelled) setDoctorProfile(null);
         const ownerCheck = await api("rpc/is_platform_owner", currentSession.access_token, {
           method: "POST",
           body: "{}"
@@ -425,6 +442,53 @@ function App() {
   useEffect(() => {
     if (session && page === "admin") loadDashboard();
   }, [session, page, loadDashboard]);
+
+  const loadDoctorDashboard = useCallback(async () => {
+    if (!session?.access_token || !doctorProfile?.id) return;
+    setBusy(true);
+    try {
+      const token = session.access_token;
+      const [appointments, tokens, patients, schedules] = await Promise.all([
+        api("appointments?doctor_id=eq." + doctorProfile.id + "&select=*&order=appointment_date.asc,appointment_time.asc", token),
+        api("tokens?doctor_id=eq." + doctorProfile.id + "&select=*&order=token_date.asc,token_number.asc", token),
+        api("patients?select=*", token),
+        api("doctor_weekly_schedules?doctor_id=eq." + doctorProfile.id + "&select=*&order=day_of_week.asc", token)
+      ]);
+      setData({ appointments, doctors: [doctorProfile], services: [], tokens, patients, schedules, closed_dates: [] });
+    } catch (err) { message("Doctor Dashboard লোড হয়নি: " + err.message); }
+    finally { setBusy(false); }
+  }, [session, doctorProfile]);
+
+  useEffect(() => { if (page === "doctor" && doctorProfile) loadDoctorDashboard(); }, [page, doctorProfile, loadDoctorDashboard]);
+
+  const completeDoctorAppointment = async appointmentId => {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/doctor-access`, {
+        method: "POST",
+        headers: { apikey: ANON_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "complete_appointment", appointment_id: appointmentId })
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) throw new Error(result.error || "Appointment সম্পন্ন করা যায়নি");
+      await loadDoctorDashboard(); message(result.message || "রোগী দেখা সম্পন্ন হয়েছে");
+    } catch (err) { message(err.message); }
+  };
+
+  const linkDoctorAccount = async doctor => {
+    const doctorEmail = (doctorEmailDrafts[doctor.id] || "").trim();
+    if (!doctorEmail) return message("ডাক্তারের Email লিখুন");
+    try {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/doctor-access`, {
+        method: "POST",
+        headers: { apikey: ANON_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ doctor_id: doctor.id, email: doctorEmail })
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) throw new Error(result.error || "Doctor Login যুক্ত করা যায়নি");
+      setDoctorEmailDrafts(old => ({ ...old, [doctor.id]: "" }));
+      await loadDashboard(); message(result.message || "Doctor Login যুক্ত হয়েছে");
+    } catch (err) { message(err.message); }
+  };
 
   const updateAppointment = async (id, status) => {
     try {
@@ -658,7 +722,8 @@ function App() {
     try {
       if (existing) await api("doctor_weekly_schedules?id=eq." + existing.id, session.access_token, { method: "PATCH", body: JSON.stringify(payload) });
       else await api("doctor_weekly_schedules", session.access_token, { method: "POST", body: JSON.stringify(payload) });
-      await loadDashboard(); message("ডাক্তারের সাপ্তাহিক শিডিউল সংরক্ষণ হয়েছে");
+      if (page === "doctor") await loadDoctorDashboard(); else await loadDashboard();
+      message("ডাক্তারের সাপ্তাহিক শিডিউল সংরক্ষণ হয়েছে");
     } catch (err) { message(err.message); }
   };
   const addDoctorClosedDate = async doctor => {
