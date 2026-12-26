@@ -117,3 +117,39 @@
     gap: 8px;
   }
 }
+
+
+/* Header: logo on its own top row, three equal full-width navigation buttons below */
+.app-header {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  gap: 14px !important;
+}
+.app-header > .brand-logo {
+  align-self: flex-start;
+  width: auto;
+}
+.app-header > div:last-child {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  width: 100% !important;
+  gap: 8px !important;
+  margin: 0 !important;
+}
+.app-header > div:last-child button {
+  width: 100% !important;
+  min-width: 0;
+  min-height: 46px;
+  margin: 0 !important;
+  padding: 10px 6px !important;
+  white-space: normal;
+  line-height: 1.25;
+  text-align: center;
+  font-size: 14px;
+}
+@media (max-width: 420px) {
+  .app-header > div:last-child { gap: 6px !important; }
+  .app-header > div:last-child button { font-size: 12px; padding: 9px 3px !important; }
+}
