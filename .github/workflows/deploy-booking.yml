@@ -1,4 +1,5 @@
 name: Deploy MediToken booking Edge Function
+# Apply MediToken security migration once on the dedicated migration commit.
 
 on:
   workflow_dispatch:
