@@ -34,6 +34,31 @@ Deno.serve(async (req) => {
     if (authError || !authData.user) return json({ error: "প্রথমে Facility Admin হিসেবে Login করুন" }, 401);
 
     const body = await req.json();
+
+    if (body?.action === "complete_appointment") {
+      const appointmentId = body?.appointment_id;
+      if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId)) {
+        return json({ error: "সঠিক Appointment নির্বাচন করুন" }, 400);
+      }
+      const { data: doctorProfile, error: profileError } = await admin
+        .from("doctors").select("id,facility_id")
+        .eq("auth_user_id", authData.user.id).maybeSingle();
+      if (profileError) throw profileError;
+      if (!doctorProfile) return json({ error: "এই Login-এর সঙ্গে কোনো Doctor যুক্ত নেই" }, 403);
+
+      const { data: updated, error: updateError } = await admin
+        .from("appointments")
+        .update({ status: "completed" })
+        .eq("id", appointmentId)
+        .eq("doctor_id", doctorProfile.id)
+        .in("status", ["confirmed", "in_progress"])
+        .select("id,status")
+        .maybeSingle();
+      if (updateError) throw updateError;
+      if (!updated) return json({ error: "Appointment পাওয়া যায়নি অথবা আগেই সম্পন্ন হয়েছে" }, 404);
+      return json({ success: true, appointment: updated, message: "রোগী দেখা সম্পন্ন হয়েছে" });
+    }
+
     const doctorId = body?.doctor_id;
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     if (typeof doctorId !== "string" || !/^[0-9a-f-]{36}$/i.test(doctorId) ||
