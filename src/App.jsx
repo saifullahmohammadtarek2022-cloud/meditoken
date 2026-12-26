@@ -874,9 +874,14 @@ function App() {
                 <option value="">সময় নির্বাচন করুন</option>
                 {availableSlots.map(slot => <option key={slot} value={slot}>{slot}</option>)}
               </select>
-              {form.doctor_id && selectedDateClosed && <p style={{ ...css.muted, color: "#C84630" }}>এই তারিখে Facility Owner ডাক্তারের চেম্বার বন্ধ রেখেছেন।</p>}
-              {form.doctor_id && !selectedDateClosed && !selectedSchedule && <p style={{ ...css.muted, color: "#C84630" }}>এই দিনে ডাক্তারের চেম্বার বন্ধ অথবা শিডিউল সেট করা হয়নি।</p>}
-              {form.doctor_id && selectedSchedule && !selectedDateClosed && availableSlots.length === 0 && <p style={{ ...css.muted, color: "#C84630" }}>এই তারিখে আর কোনো সময় খালি নেই।</p>}
+              {form.doctor_id && selectedDateClosed && <p role="status" style={{ ...css.muted, color: "#C84630" }}>এই তারিখে Facility Owner ডাক্তারের চেম্বার বন্ধ রেখেছেন। অন্য তারিখ নির্বাচন করুন।</p>}
+              {form.doctor_id && !selectedDateClosed && !selectedSchedule && (
+                <div role="status" style={{ background: "#fff3e8", border: "1px solid #e8c7a9", borderRadius: 9, padding: 12, margin: "-5px 0 14px", color: "#8b432e", fontSize: 13 }}>
+                  <strong>এই দিনের সময় এখনো সেট করা হয়নি।</strong>
+                  <div style={{ marginTop: 5 }}>Facility Admin: Dashboard → Doctor Schedule-এ গিয়ে {scheduleDays[selectedDayOfWeek]} দিনটি “খোলা” করে চেম্বারের শুরু/শেষ সময় ও প্রতি রোগীর সময় লিখে Save করুন। ডাক্তার Login করেও নিজের শিডিউল সেট করতে পারবেন। তারপর রোগী এখানে সময় দেখতে পাবেন।</div>
+                </div>
+              )}
+              {form.doctor_id && selectedSchedule && !selectedDateClosed && availableSlots.length === 0 && <p role="status" style={{ ...css.muted, color: "#C84630" }}>এই তারিখে আর কোনো সময় খালি নেই। অন্য তারিখ নির্বাচন করুন।</p>}
 
               <button style={{ ...css.button, width: "100%", padding: 15 }} disabled={busy || !activeFacilityId || publicFacilities.length === 0}>
                 {busy ? "Booking হচ্ছে..." : "Confirm Appointment"}
