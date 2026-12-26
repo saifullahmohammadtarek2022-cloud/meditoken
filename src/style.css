@@ -11,3 +11,19 @@
 .brand-name span:last-child{color:#C84630}
 .brand-tagline{color:#2F6F6D;font-size:12px;font-weight:600}
 @media(max-width:600px){.brand-logo{gap:9px}.brand-logo svg{width:48px;height:48px;flex-basis:48px}.brand-name{font-size:25px}.brand-tagline{font-size:10px}}
+
+
+/* Prevent the text-selection caret from appearing on app labels, logo, and read-only UI. Keep form fields editable. */
+.app-shell, .app-shell *:not(input):not(textarea):not(select):not([contenteditable="true"]) {
+  -webkit-user-select: none;
+  user-select: none;
+  caret-color: transparent;
+}
+.app-shell input,
+.app-shell textarea,
+.app-shell select,
+.app-shell [contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  caret-color: auto;
+}
