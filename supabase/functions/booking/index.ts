@@ -56,17 +56,51 @@ Deno.serve(async (req) => {
       if (facilityError) throw facilityError;
       if (!facility) return json({ error: "এই Facility এখন Booking-এর জন্য চালু নয়" }, 404);
 
-      const [{ data: doctors, error: doctorsError }, { data: services, error: servicesError }] =
+      const selectedDate = new URL(req.url).searchParams.get("date");
+      const [{ data: doctors, error: doctorsError }, { data: services, error: servicesError },
+        { data: schedules, error: schedulesError }, { data: closedDates, error: closedDatesError }] =
         await Promise.all([
           supabase.from("doctors").select("id,doctor_name,specialty,available")
             .eq("facility_id", facilityId).eq("available", true).order("doctor_name"),
           supabase.from("services").select("id,name,category,description,price,is_active")
             .eq("facility_id", facilityId).eq("is_active", true).order("name"),
+          supabase.from("doctor_weekly_schedules")
+            .select("doctor_id,day_of_week,is_open,start_time,end_time,slot_duration_minutes")
+            .eq("facility_id", facilityId),
+          supabase.from("doctor_closed_dates")
+            .select("doctor_id,closed_date")
+            .eq("facility_id", facilityId)
+            .gte("closed_date", new Date().toISOString().slice(0, 10)),
         ]);
 
       if (doctorsError) throw doctorsError;
       if (servicesError) throw servicesError;
-      return json({ doctors: doctors ?? [], services: services ?? [] });
+      if (schedulesError) throw schedulesError;
+      if (closedDatesError) throw closedDatesError;
+
+      let bookedSlots: Array<{ doctor_id: string; appointment_time: string }> = [];
+      if (selectedDate && /^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)) {
+        const { data: booked, error: bookedError } = await supabase
+          .from("appointments")
+          .select("doctor_id,appointment_time")
+          .eq("facility_id", facilityId)
+          .eq("appointment_date", selectedDate)
+          .neq("status", "cancelled")
+          .not("appointment_time", "is", null);
+        if (bookedError) throw bookedError;
+        bookedSlots = (booked ?? []).map((row: any) => ({
+          doctor_id: row.doctor_id,
+          appointment_time: String(row.appointment_time).slice(0, 5),
+        }));
+      }
+
+      return json({
+        doctors: doctors ?? [],
+        services: services ?? [],
+        schedules: schedules ?? [],
+        closed_dates: closedDates ?? [],
+        booked_slots: bookedSlots,
+      });
     }
 
     let body: Record<string, unknown>;
@@ -76,10 +110,10 @@ Deno.serve(async (req) => {
       return json({ error: "সঠিক তথ্য পাঠান" }, 400);
     }
 
-    const { facility_id, name, phone, service, doctor_id, date } = body;
+    const { facility_id, name, phone, service, doctor_id, date, time } = body;
     if (!isUuid(facility_id) || !isUuid(doctor_id) ||
         typeof name !== "string" || typeof phone !== "string" ||
-        typeof service !== "string" || typeof date !== "string") {
+        typeof service !== "string" || typeof date !== "string" || typeof time !== "string") {
       return json({ error: "সব তথ্য সঠিকভাবে পূরণ করুন" }, 400);
     }
 
@@ -97,6 +131,7 @@ Deno.serve(async (req) => {
       p_service: service.trim(),
       p_doctor_id: doctor_id,
       p_date: date,
+      p_time: time + ":00",
     });
 
     if (error) {
