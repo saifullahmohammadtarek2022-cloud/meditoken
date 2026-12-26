@@ -13,7 +13,7 @@ const today = () => {
 };
 
 const css = {
-  page: { minHeight: "100vh", background: "#F3E9D2", color: "#263b3a", padding: "18px", fontFamily: "Arial,sans-serif" },
+  page: { minHeight: "100vh", background: "#F3E9D2", color: "#263b3a", padding: "18px", fontFamily: "inherit" },
   wrap: { maxWidth: "1100px", margin: "auto" },
   card: { background: "#fffdf7", padding: "20px", borderRadius: "15px", marginBottom: "16px", boxShadow: "0 3px 14px #0000000c" },
   input: { width: "100%", padding: "12px", border: "1px solid #d6d6ce", borderRadius: "8px", margin: "7px 0 14px", boxSizing: "border-box", fontSize: "15px" },
@@ -46,6 +46,24 @@ async function api(path, token, options = {}) {
     throw new Error(data?.message || data?.details || data?.hint || `Server error: ${response.status}`);
   }
   return data;
+}
+
+
+function BrandLogo() {
+  return (
+    <div className="brand-logo">
+      <svg viewBox="0 0 64 64" role="img" aria-label="MediToken logo">
+        <rect x="2" y="2" width="60" height="60" rx="18" fill="#2F6F6D" />
+        <path d="M28 13h8v15h15v8H36v15h-8V36H13v-8h15z" fill="#F3E9D2" />
+        <path d="M43 8c8 3 13 9 14 17-5-5-10-7-17-7z" fill="#C84630" />
+        <circle cx="48" cy="13" r="4" fill="#C84630" />
+      </svg>
+      <div className="brand-logo-copy">
+        <div className="brand-name"><span>Medi</span><span>Token</span></div>
+        <div className="brand-tagline">Smart Healthcare Booking &amp; Token System</div>
+      </div>
+    </div>
+  );
 }
 
 function App() {
@@ -376,10 +394,7 @@ function App() {
     <div style={css.page}>
       <div style={css.wrap}>
         <header style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-          <div>
-            <h1 style={{ ...css.title, marginBottom: 4 }}>MediToken</h1>
-            <div style={css.muted}>Smart Healthcare Booking & Token System</div>
-          </div>
+          <BrandLogo />
           <div>
             <button style={css.button} onClick={() => setPage("booking")}>Patient Booking</button>
             <button style={css.button} onClick={() => setPage(session ? "admin" : "login")}>
