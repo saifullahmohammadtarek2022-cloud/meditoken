@@ -33,6 +33,16 @@ Deno.serve(async (req) => {
   try {
     if (req.method === "GET") {
       const facilityId = new URL(req.url).searchParams.get("facility_id");
+      if (!facilityId) {
+        const { data: facilities, error } = await supabase
+          .from("facilities")
+          .select("id,name,facility_type")
+          .eq("is_approved", true)
+          .eq("is_published", true)
+          .order("name");
+        if (error) throw error;
+        return json({ facilities: facilities ?? [] });
+      }
       if (!isUuid(facilityId)) return json({ error: "সঠিক Facility নির্বাচন করুন" }, 400);
 
       const { data: facility, error: facilityError } = await supabase
