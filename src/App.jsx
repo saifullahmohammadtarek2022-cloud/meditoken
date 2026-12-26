@@ -401,7 +401,7 @@ function App() {
 
     try {
       const token = session.access_token;
-      const [appointments, doctors, services, tokens, patients] = await Promise.all([
+      const [appointments, doctors, services, tokens, patients, schedules, closed_dates] = await Promise.all([
         api(`appointments?facility_id=eq.${activeFacilityId}&select=*&order=created_at.desc`, token),
         api(`doctors?facility_id=eq.${activeFacilityId}&select=*&order=doctor_name.asc`, token),
         api(`services?facility_id=eq.${activeFacilityId}&select=*&order=name.asc`, token),
@@ -902,7 +902,7 @@ function App() {
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                 {facilities.filter(f => f.is_approved).length > 1 && (
-                  <select aria-label="Facility নির্বাচন" style={{ ...css.input, width: "auto", minWidth: 180, margin: 4 }} value={activeFacilityId} onChange={e => { setData({ appointments: [], doctors: [], services: [], tokens: [], patients: [] }); setActiveFacilityId(e.target.value); }}>
+                  <select aria-label="Facility নির্বাচন" style={{ ...css.input, width: "auto", minWidth: 180, margin: 4 }} value={activeFacilityId} onChange={e => { setData({ appointments: [], doctors: [], services: [], tokens: [], patients: [], schedules: [], closed_dates: [] }); setActiveFacilityId(e.target.value); }}>
                     {facilities.filter(f => f.is_approved).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
                   </select>
                 )}
@@ -991,7 +991,7 @@ function App() {
                 <div style={{ overflowX: "auto" }}>
                   <table style={css.table}>
                     <thead><tr>
-                      {["Patient", "Phone", "Service", "Doctor", "Date", "Token", "Status"].map(x =>
+                      {["Patient", "Phone", "Service", "Doctor", "Date", "Time", "Token", "Status"].map(x =>
                         <th key={x} style={css.cell}>{x}</th>
                       )}
                     </tr></thead>
@@ -1071,7 +1071,7 @@ function App() {
                           <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}><input type="checkbox" checked={draft.is_open} onChange={e => changeScheduleDraft(doctor.id, day, { is_open: e.target.checked })} /> খোলা</label>
                           <input aria-label={dayName + " শুরু"} type="time" style={{ ...css.input, margin: 0, padding: 7, fontSize: 12 }} value={draft.start_time} disabled={!draft.is_open} onChange={e => changeScheduleDraft(doctor.id, day, { start_time: e.target.value })} />
                           <input aria-label={dayName + " শেষ"} type="time" style={{ ...css.input, margin: 0, padding: 7, fontSize: 12 }} value={draft.end_time} disabled={!draft.is_open} onChange={e => changeScheduleDraft(doctor.id, day, { end_time: e.target.value })} />
-                          <div style={{ display: "flex", gap: 5, alignItems: "center" }}><input aria-label="প্রতি রোগীর মিনিট" type="number" min="1" max="1440" style={{ ...css.input, width: 66, margin: 0, padding: 7 }} value={draft.slot_duration_minutes} onChange={e => changeScheduleDraft(doctor.id, day, { slot_duration_minutes: e.target.value })} /><button type="button" style={{ ...css.button, margin: 0, padding: "8px 10px" }} onClick={() => saveDoctorDaySchedule(doctor, day)}>Save</button></div>
+                          <div style={{ display: "flex", gap: 5, alignItems: "center" }}><input aria-label="প্রতি রোগীর মিনিট" type="number" min="1" style={{ ...css.input, width: 66, margin: 0, padding: 7 }} value={draft.slot_duration_minutes} onChange={e => changeScheduleDraft(doctor.id, day, { slot_duration_minutes: e.target.value })} /><button type="button" style={{ ...css.button, margin: 0, padding: "8px 10px" }} onClick={() => saveDoctorDaySchedule(doctor, day)}>Save</button></div>
                         </div>
                       );
                     })}
