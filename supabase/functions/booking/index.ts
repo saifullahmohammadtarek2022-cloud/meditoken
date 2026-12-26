@@ -84,10 +84,10 @@ Deno.serve(async (req) => {
     }
 
     if (name.trim().length < 2 || name.trim().length > 100 ||
-        phone.replace(/\D/g, "").length < 7 || phone.replace(/\D/g, "").length > 15 ||
+        !/^01[3-9]\d{8}$/.test(phone.trim()) ||
         service.trim().length === 0 || service.length > 150 ||
         !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return json({ error: "নাম, মোবাইল, সার্ভিস ও তারিখ সঠিকভাবে দিন" }, 400);
+      return json({ error: "নাম, সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর, সার্ভিস ও তারিখ দিন" }, 400);
     }
 
     const { data, error } = await supabase.rpc("create_meditoken_booking", {
