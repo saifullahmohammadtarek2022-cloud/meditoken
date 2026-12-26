@@ -604,7 +604,7 @@ function App() {
   return (
     <div style={css.page}>
       <div style={css.wrap}>
-        <header style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+        <header className="app-header" style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <BrandLogo />
           <div>
             <button style={css.button} onClick={() => setPage("booking")}>Patient Booking</button>
@@ -623,7 +623,7 @@ function App() {
         )}
 
         {page === "booking" && (
-          <section style={css.card}>
+          <section className="booking-card" style={css.card}>
             <h2 style={css.title}>Book Your Appointment</h2>
             <p style={css.muted}>আপনার তথ্য দিয়ে অ্যাপয়েন্টমেন্ট বুক করুন।</p>
             <label style={css.field}>Hospital / Clinic নির্বাচন করুন</label>
