@@ -80,6 +80,7 @@ function App() {
   const [busy, setBusy] = useState(false);
 
   const [catalog, setCatalog] = useState({ doctors: [], services: [] });
+  const [publicFacilities, setPublicFacilities] = useState([]);
   const [form, setForm] = useState({
     name: "", phone: "", service: "", doctor_id: "", date: today()
   });
@@ -119,9 +120,21 @@ function App() {
     }
   }, []);
 
-  useEffect(() => {
-    loadCatalog();
-  }, [loadCatalog]);
+  const loadPublicFacilities = useCallback(async () => {
+    try {
+      const res = await fetch(SUPABASE_URL + "/functions/v1/booking", {
+        headers: { apikey: ANON_KEY, Authorization: "Bearer " + ANON_KEY }
+      });
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || "Facility list পাওয়া যায়নি");
+      const rows = Array.isArray(result.facilities) ? result.facilities : [];
+      setPublicFacilities(rows);
+      if (rows.length && !rows.some(f => f.id === activeFacilityId)) setActiveFacilityId(rows[0].id);
+    } catch (err) { message("Facility list লোড হয়নি: " + err.message); }
+  }, [activeFacilityId]);
+
+  useEffect(() => { loadPublicFacilities(); }, [loadPublicFacilities]);
+  useEffect(() => { if (activeFacilityId) loadCatalog(); }, [loadCatalog, activeFacilityId]);
 
   const submitBooking = async (e) => {
     e.preventDefault();
@@ -186,10 +199,6 @@ function App() {
         auth.access_token
       );
 
-      if (!platformOwner && !facilityRows?.length) {
-        throw new Error("আপনার কোনো Facility নেই। আগে Hospital/Clinic Registration করুন।");
-      }
-
       const saved = {
         access_token: auth.access_token,
         refresh_token: auth.refresh_token,
@@ -201,7 +210,7 @@ function App() {
       if (facilityRows?.length) setActiveFacilityId(facilityRows[0].id);
       localStorage.setItem(SESSION_KEY, JSON.stringify(saved));
       setSession(saved);
-      setPage(platformOwner ? "platform" : (facilityRows[0].is_approved ? "admin" : "pending"));
+      setPage(platformOwner ? "platform" : (facilityRows.length ? (facilityRows[0].is_approved ? "admin" : "pending") : "register"));
       message(platformOwner ? "Platform Owner Login সফল হয়েছে" : "Login সফল হয়েছে");
     } catch (err) {
       message(err.message);
@@ -469,6 +478,11 @@ function App() {
           <section style={css.card}>
             <h2 style={css.title}>Book Your Appointment</h2>
             <p style={css.muted}>আপনার তথ্য দিয়ে অ্যাপয়েন্টমেন্ট বুক করুন।</p>
+            <label style={css.field}>Hospital / Clinic নির্বাচন করুন</label>
+            <select style={css.input} value={activeFacilityId} onChange={e => { setActiveFacilityId(e.target.value); setForm({ ...form, service: "", doctor_id: "" }); }}>
+              {publicFacilities.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+            {publicFacilities.length === 0 && <p style={css.muted}>এখন কোনো Approved ও Published Facility পাওয়া যায়নি।</p>}
 
             {bookingResult && (
               <div style={{ background: "#e4f2e9", padding: 16, borderRadius: 10, marginBottom: 18 }}>
@@ -515,7 +529,7 @@ function App() {
                 value={form.date}
                 onChange={e => setForm({ ...form, date: e.target.value })} />
 
-              <button style={{ ...css.button, width: "100%", padding: 15 }} disabled={busy}>
+              <button style={{ ...css.button, width: "100%", padding: 15 }} disabled={busy || !activeFacilityId || publicFacilities.length === 0}>
                 {busy ? "Booking হচ্ছে..." : "Confirm Appointment"}
               </button>
             </form>
