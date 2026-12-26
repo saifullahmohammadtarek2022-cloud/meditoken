@@ -763,8 +763,8 @@ function App() {
           <div>
             <button style={css.button} onClick={() => setPage("booking")}>Patient Booking</button>
             <button style={css.button} onClick={() => setPage("register")}>Facility Registration</button>
-            <button style={css.button} onClick={() => setPage(session ? (isPlatformOwner ? "platform" : "admin") : "login")}>
-              {session ? (isPlatformOwner ? "Platform Owner" : "Dashboard") : "Admin Login"}
+            <button style={css.button} onClick={() => setPage(session ? (doctorProfile ? "doctor" : (isPlatformOwner ? "platform" : "admin")) : "login")}>
+              {session ? (doctorProfile ? "Doctor Dashboard" : (isPlatformOwner ? "Platform Owner" : "Dashboard")) : "Admin Login"}
             </button>
           </div>
         </header>
