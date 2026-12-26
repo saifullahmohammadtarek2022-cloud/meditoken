@@ -595,7 +595,7 @@ function App() {
 
   const selectedService = catalog.services.find(s => s.name === form.service);
   const activeDoctors = catalog.doctors.filter(d => d.available !== false && selectedService && catalog.doctorServices.some(ds => ds.doctor_id === d.id && ds.service_id === selectedService.id));
-  const activeServices = catalog.services.filter(s => s.is_active !== false);
+  const activeServices = catalog.services.filter(s => s.is_active !== false && catalog.doctorServices.some(ds => ds.service_id === s.id));
 
   const doctorName = (id) =>
     data.doctors.find(d => d.id === id)?.doctor_name || "ডাক্তার";
