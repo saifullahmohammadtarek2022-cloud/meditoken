@@ -14,6 +14,14 @@ const today = () => {
   return `${values.year}-${values.month}-${values.day}`;
 };
 
+const dhakaTimeNow = () => {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.hour}:${values.minute}`;
+};
+
 const css = {
   page: { minHeight: "100vh", background: "#F3E9D2", color: "#263b3a", padding: "18px", fontFamily: "inherit" },
   wrap: { maxWidth: "1100px", margin: "auto" },
@@ -692,7 +700,8 @@ function App() {
     const slots = [];
     for (let minute = start; minute < end; minute += interval) {
       const time = String(Math.floor(minute / 60)).padStart(2, "0") + ":" + String(minute % 60).padStart(2, "0");
-      if (!booked.has(time)) slots.push(time);
+      const isPastToday = form.date === today() && time <= dhakaTimeNow();
+      if (!booked.has(time) && !isPastToday) slots.push(time);
     }
     return slots;
   })();
