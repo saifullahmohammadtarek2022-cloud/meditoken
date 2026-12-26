@@ -45,6 +45,16 @@ create index if not exists doctor_weekly_schedules_facility_day_idx
 create index if not exists doctor_closed_dates_facility_date_idx
   on public.doctor_closed_dates (facility_id, closed_date, doctor_id);
 
+
+grant select, insert, update, delete on public.doctor_weekly_schedules to authenticated;
+grant select, insert, delete on public.doctor_closed_dates to authenticated;
+grant all on public.doctor_weekly_schedules, public.doctor_closed_dates to service_role;
+
+drop policy if exists "doctors read own linked profile" on public.doctors;
+create policy "doctors read own linked profile"
+on public.doctors for select to authenticated
+using (auth_user_id = (select auth.uid()));
+
 alter table public.doctor_weekly_schedules enable row level security;
 alter table public.doctor_closed_dates enable row level security;
 
