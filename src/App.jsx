@@ -104,6 +104,7 @@ function App() {
   };
 
   const loadCatalog = useCallback(async () => {
+    setCatalog({ doctors: [], services: [] });
     try {
       const res = await fetch(
         `${SUPABASE_URL}/functions/v1/booking?facility_id=${activeFacilityId}`,
@@ -208,10 +209,11 @@ function App() {
 
       setFacilities(facilityRows || []);
       setIsPlatformOwner(platformOwner);
-      if (facilityRows?.length) setActiveFacilityId(facilityRows[0].id);
+      const firstApprovedFacility = (facilityRows || []).find(f => f.is_approved) || facilityRows?.[0];
+      if (firstApprovedFacility) setActiveFacilityId(firstApprovedFacility.id);
       localStorage.setItem(SESSION_KEY, JSON.stringify(saved));
       setSession(saved);
-      setPage(platformOwner ? "platform" : (facilityRows.length ? (facilityRows[0].is_approved ? "admin" : "pending") : "register"));
+      setPage(platformOwner ? "platform" : ((facilityRows || []).some(f => f.is_approved) ? "admin" : (facilityRows.length ? "pending" : "register")));
       message(platformOwner ? "Platform Owner Login সফল হয়েছে" : "Login সফল হয়েছে");
     } catch (err) {
       message(err.message);
@@ -653,7 +655,7 @@ function App() {
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                 {facilities.filter(f => f.is_approved).length > 1 && (
-                  <select aria-label="Facility নির্বাচন" style={{ ...css.input, width: "auto", minWidth: 180, margin: 4 }} value={activeFacilityId} onChange={e => setActiveFacilityId(e.target.value)}>
+                  <select aria-label="Facility নির্বাচন" style={{ ...css.input, width: "auto", minWidth: 180, margin: 4 }} value={activeFacilityId} onChange={e => { setData({ appointments: [], doctors: [], services: [], tokens: [], patients: [] }); setActiveFacilityId(e.target.value); }}>
                     {facilities.filter(f => f.is_approved).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
                   </select>
                 )}
