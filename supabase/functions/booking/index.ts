@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
       if (closedDatesError) throw closedDatesError;
 
       let bookedSlots: Array<{ doctor_id: string; appointment_time: string }> = [];
-      if (selectedDate && /^\\d{4}-\\d{2}-\\d{2}$/.test(selectedDate)) {
+      if (selectedDate && /^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) {
         const { data: booked, error: bookedError } = await supabase
           .from("appointments")
           .select("doctor_id,appointment_time")
