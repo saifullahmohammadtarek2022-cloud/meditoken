@@ -85,6 +85,7 @@ function App() {
     name: "", phone: "", service: "", doctor_id: "", date: today()
   });
   const [bookingResult, setBookingResult] = useState(null);
+  const [bookingSuccessToast, setBookingSuccessToast] = useState(false);
   const [phoneTouched, setPhoneTouched] = useState(false);
   const phoneIsValid = /^01[3-9]\d{8}$/.test(form.phone.trim());
   const phoneError = phoneTouched && !phoneIsValid
@@ -143,6 +144,12 @@ function App() {
   }, [activeFacilityId]);
 
   useEffect(() => { loadPublicFacilities(); }, [loadPublicFacilities]);
+
+  useEffect(() => {
+    if (!bookingSuccessToast) return;
+    const timer = window.setTimeout(() => setBookingSuccessToast(false), 3800);
+    return () => window.clearTimeout(timer);
+  }, [bookingSuccessToast]);
   useEffect(() => { if (activeFacilityId) loadCatalog(); }, [loadCatalog, activeFacilityId]);
 
   const submitBooking = async (e) => {
@@ -180,6 +187,7 @@ function App() {
       }
 
       setBookingResult(result);
+      setBookingSuccessToast(true);
       setForm({ name: "", phone: "", service: "", doctor_id: "", date: today() });
       setPhoneTouched(false);
       message("আপনার অ্যাপয়েন্টমেন্ট সফল হয়েছে!");
@@ -625,6 +633,17 @@ function App() {
             </button>
           </div>
         </header>
+
+        {bookingSuccessToast && page === "booking" && (
+          <div className="booking-success-toast" role="status" aria-live="polite">
+            <span className="booking-success-toast-icon">✓</span>
+            <span>
+              <strong>Booking Successful!</strong>
+              <small>আপনার অ্যাপয়েন্টমেন্ট সফলভাবে বুক হয়েছে।</small>
+            </span>
+            <button type="button" aria-label="নোটিফিকেশন বন্ধ করুন" onClick={() => setBookingSuccessToast(false)}>×</button>
+          </div>
+        )}
 
         {notice && (
           <div style={{ ...css.card, borderLeft: "5px solid #2F6F6D", padding: 14 }}>
