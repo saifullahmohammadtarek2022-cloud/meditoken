@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
     const doctorId = body?.doctor_id;
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     if (typeof doctorId !== "string" || !/^[0-9a-f-]{36}$/i.test(doctorId) ||
-        !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return json({ error: "ডাক্তারের সঠিক ID ও Email দিন" }, 400);
     }
 
