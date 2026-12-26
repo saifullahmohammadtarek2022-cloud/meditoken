@@ -262,6 +262,72 @@ function App() {
     message("Logout হয়েছে");
   };
 
+  // Restore the signed-in user's role and facility list after a page refresh.
+  useEffect(() => {
+    if (!session?.access_token || !session?.user?.id) return;
+    let cancelled = false;
+
+    const restoreSession = async () => {
+      try {
+        let currentSession = session;
+        try {
+          const payload = JSON.parse(atob(session.access_token.split(".")[1]));
+          if (payload.exp && payload.exp * 1000 < Date.now() + 60000 && session.refresh_token) {
+            const refreshResponse = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+              method: "POST",
+              headers: { apikey: ANON_KEY, "Content-Type": "application/json" },
+              body: JSON.stringify({ refresh_token: session.refresh_token })
+            });
+            const refreshed = await refreshResponse.json();
+            if (!refreshResponse.ok) throw new Error(refreshed.msg || refreshed.message || "Session expired");
+            currentSession = {
+              access_token: refreshed.access_token,
+              refresh_token: refreshed.refresh_token,
+              user: refreshed.user
+            };
+            localStorage.setItem(SESSION_KEY, JSON.stringify(currentSession));
+            if (!cancelled) setSession(currentSession);
+          }
+        } catch (tokenError) {
+          if (tokenError instanceof SyntaxError) throw tokenError;
+          throw tokenError;
+        }
+
+        const ownerCheck = await api("rpc/is_platform_owner", currentSession.access_token, {
+          method: "POST",
+          body: "{}"
+        });
+        const platformOwner = ownerCheck === true;
+        const rows = await api(
+          platformOwner
+            ? "facilities?select=id,name,owner_id,is_approved,is_published&order=created_at.asc"
+            : `facilities?owner_id=eq.${currentSession.user.id}&select=id,name,owner_id,is_approved,is_published&order=created_at.asc`,
+          currentSession.access_token
+        );
+
+        if (cancelled) return;
+        const facilityRows = rows || [];
+        setFacilities(facilityRows);
+        setIsPlatformOwner(platformOwner);
+        const selected = facilityRows.find(f => f.is_approved) || facilityRows[0];
+        if (selected) setActiveFacilityId(selected.id);
+        setPage(platformOwner ? "platform" : (facilityRows.some(f => f.is_approved) ? "admin" : (facilityRows.length ? "pending" : "register")));
+      } catch (err) {
+        if (!cancelled) {
+          localStorage.removeItem(SESSION_KEY);
+          setSession(null);
+          setFacilities([]);
+          setIsPlatformOwner(false);
+          setPage("login");
+          message("Session শেষ হয়েছে। আবার Login করুন।");
+        }
+      }
+    };
+
+    restoreSession();
+    return () => { cancelled = true; };
+  }, [session?.access_token, session?.user?.id]);
+
   const registerFacility = async (e) => {
     e.preventDefault();
     if (!session?.access_token) {
