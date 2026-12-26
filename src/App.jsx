@@ -79,7 +79,7 @@ function App() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const [catalog, setCatalog] = useState({ doctors: [], services: [] });
+  const [catalog, setCatalog] = useState({ doctors: [], services: [], doctorServices: [] });
   const [publicFacilities, setPublicFacilities] = useState([]);
   const [form, setForm] = useState({
     name: "", phone: "", service: "", doctor_id: "", date: today()
@@ -92,7 +92,7 @@ function App() {
 
   const [tab, setTab] = useState("queue");
   const [data, setData] = useState({
-    appointments: [], doctors: [], services: [], tokens: [], patients: []
+    appointments: [], doctors: [], services: [], doctorServices: [], tokens: [], patients: []
   });
 
   const [doctorForm, setDoctorForm] = useState({ doctor_name: "", specialty: "" });
@@ -106,7 +106,7 @@ function App() {
   };
 
   const loadCatalog = useCallback(async () => {
-    setCatalog({ doctors: [], services: [] });
+    setCatalog({ doctors: [], services: [], doctorServices: [] });
     try {
       const res = await fetch(
         `${SUPABASE_URL}/functions/v1/booking?facility_id=${activeFacilityId}`,
@@ -117,7 +117,8 @@ function App() {
 
       setCatalog({
         doctors: Array.isArray(result.doctors) ? result.doctors : [],
-        services: Array.isArray(result.services) ? result.services : []
+        services: Array.isArray(result.services) ? result.services : [],
+        doctorServices: Array.isArray(result.doctorServices) ? result.doctorServices : []
       });
     } catch (err) {
       message("ডাক্তার/সার্ভিস লোড হয়নি: " + err.message);
@@ -376,15 +377,16 @@ function App() {
 
     try {
       const token = session.access_token;
-      const [appointments, doctors, services, tokens, patients] = await Promise.all([
+      const [appointments, doctors, services, doctorServices, tokens, patients] = await Promise.all([
         api(`appointments?facility_id=eq.${activeFacilityId}&select=*&order=created_at.desc`, token),
         api(`doctors?facility_id=eq.${activeFacilityId}&select=*&order=doctor_name.asc`, token),
         api(`services?facility_id=eq.${activeFacilityId}&select=*&order=name.asc`, token),
+        api(`doctor_services?facility_id=eq.${activeFacilityId}&select=*`, token),
         api(`tokens?facility_id=eq.${activeFacilityId}&token_date=eq.${today()}&select=*&order=token_number.asc`, token),
         api(`patients?facility_id=eq.${activeFacilityId}&select=*`, token)
       ]);
 
-      setData({ appointments, doctors, services, tokens, patients });
+      setData({ appointments, doctors, services, doctorServices, tokens, patients });
     } catch (err) {
       message("Dashboard লোড হয়নি: " + err.message);
     } finally {
@@ -395,6 +397,15 @@ function App() {
   useEffect(() => {
     if (session && page === "admin") loadDashboard();
   }, [session, page, loadDashboard]);
+
+  const toggleDoctorService = async (doctorId, serviceId) => {
+    const existing = data.doctorServices.find(x => x.doctor_id === doctorId && x.service_id === serviceId);
+    try {
+      if (existing) await api("doctor_services?id=eq." + existing.id + "&facility_id=eq." + activeFacilityId, session.access_token, { method: "DELETE" });
+      else await api("doctor_services", session.access_token, { method: "POST", body: JSON.stringify({ facility_id: activeFacilityId, doctor_id: doctorId, service_id: serviceId }) });
+      await loadDashboard(); await loadCatalog(); message("ডাক্তারের সার্ভিস সংযোগ আপডেট হয়েছে");
+    } catch (err) { message("সংযোগ আপডেট হয়নি: " + err.message); }
+  };
 
   const updateAppointment = async (id, status) => {
     try {
@@ -582,7 +593,8 @@ function App() {
     }
   };
 
-  const activeDoctors = catalog.doctors.filter(d => d.available !== false);
+  const selectedService = catalog.services.find(s => s.name === form.service);
+  const activeDoctors = catalog.doctors.filter(d => d.available !== false && selectedService && catalog.doctorServices.some(ds => ds.doctor_id === d.id && ds.service_id === selectedService.id));
   const activeServices = catalog.services.filter(s => s.is_active !== false);
 
   const doctorName = (id) =>
@@ -654,7 +666,7 @@ function App() {
 
               <label style={css.field}>সেবা নির্বাচন করুন</label>
               <select style={css.input} required value={form.service}
-                onChange={e => setForm({ ...form, service: e.target.value })}>
+                onChange={e => setForm({ ...form, service: e.target.value, doctor_id: "" })}>
                 <option value="">সেবা নির্বাচন করুন</option>
                 {activeServices.map(s => (
                   <option key={s.id} value={s.name}>{s.name}</option>
@@ -677,7 +689,7 @@ function App() {
                 value={form.date}
                 onChange={e => setForm({ ...form, date: e.target.value })} />
 
-              <button style={{ ...css.button, width: "100%", padding: 15 }} disabled={busy || !activeFacilityId || publicFacilities.length === 0}>
+              <button style={{ ...css.button, width: "100%", padding: 15 }} disabled={busy || !activeFacilityId || publicFacilities.length === 0 || !activeDoctors.length || !form.doctor_id}>
                 {busy ? "Booking হচ্ছে..." : "Confirm Appointment"}
               </button>
             </form>
@@ -769,7 +781,7 @@ function App() {
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                 {facilities.filter(f => f.is_approved).length > 1 && (
-                  <select aria-label="Facility নির্বাচন" style={{ ...css.input, width: "auto", minWidth: 180, margin: 4 }} value={activeFacilityId} onChange={e => { setData({ appointments: [], doctors: [], services: [], tokens: [], patients: [] }); setActiveFacilityId(e.target.value); }}>
+                  <select aria-label="Facility নির্বাচন" style={{ ...css.input, width: "auto", minWidth: 180, margin: 4 }} value={activeFacilityId} onChange={e => { setData({ appointments: [], doctors: [], services: [], doctorServices: [], tokens: [], patients: [] }); setActiveFacilityId(e.target.value); }}>
                     {facilities.filter(f => f.is_approved).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
                   </select>
                 )}
@@ -792,7 +804,8 @@ function App() {
                 ["queue", "Token Queue"],
                 ["appointments", "Appointments"],
                 ["doctors", "Doctors"],
-                ["services", "Services"]
+                ["services", "Services"],
+                ["doctor-services", "Doctor–Service"]
               ].map(([value, label]) => (
                 <button key={value}
                   style={{ ...css.button, background: tab === value ? "#C84630" : "#2F6F6D" }}
@@ -918,6 +931,23 @@ function App() {
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {tab === "doctor-services" && (
+              <div style={css.card}>
+                <h2 style={css.title}>Doctor–Service Matching</h2>
+                <p style={css.muted}>প্রতিটি ডাক্তারের জন্য তিনি যে সেবাগুলো দেন, সেগুলো নির্বাচন করুন। রোগী শুধু সেই ডাক্তারদেরই দেখতে পাবেন।</p>
+                {data.doctors.map(doctor => (
+                  <div key={doctor.id} style={{ padding: 14, border: "1px solid #e8e4da", borderRadius: 12, marginBottom: 12 }}>
+                    <strong>{doctor.doctor_name}</strong><div style={css.muted}>{doctor.specialty || "Specialty উল্লেখ নেই"}</div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 8, marginTop: 12 }}>
+                      {data.services.map(service => { const linked = data.doctorServices.some(x => x.doctor_id === doctor.id && x.service_id === service.id); return <label key={service.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: 9, border: "1px solid #eee", borderRadius: 8 }}><input type="checkbox" checked={linked} disabled={!service.is_active || !doctor.available} onChange={() => toggleDoctorService(doctor.id, service.id)} /><span>{service.name}</span></label>; })}
+                    </div>
+                  </div>
+                ))}
+                {data.doctors.length === 0 && <p>আগে Doctor যোগ করুন।</p>}
+                {data.services.length === 0 && <p>আগে Service যোগ করুন।</p>}
               </div>
             )}
 
