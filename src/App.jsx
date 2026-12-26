@@ -311,7 +311,7 @@ function App() {
         setIsPlatformOwner(platformOwner);
         const selected = facilityRows.find(f => f.is_approved) || facilityRows[0];
         if (selected) setActiveFacilityId(selected.id);
-        setPage(platformOwner ? "platform" : (facilityRows.some(f => f.is_approved) ? "admin" : (facilityRows.length ? "pending" : "register")));
+        // Keep the public Patient Booking page as the default after refresh. Admins open their dashboard only when they choose Admin Login.
       } catch (err) {
         if (!cancelled) {
           localStorage.removeItem(SESSION_KEY);
