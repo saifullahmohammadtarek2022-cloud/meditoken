@@ -1,0 +1,90 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Content-Type": "application/json",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: corsHeaders });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  const url = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const authorization = req.headers.get("Authorization");
+  if (!url || !serviceKey || !anonKey || !authorization) {
+    return json({ error: "Doctor access configuration missing" }, 500);
+  }
+
+  const callerClient = createClient(url, anonKey, {
+    global: { headers: { Authorization: authorization } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const admin = createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  try {
+    const { data: authData, error: authError } = await callerClient.auth.getUser();
+    if (authError || !authData.user) return json({ error: "প্রথমে Facility Admin হিসেবে Login করুন" }, 401);
+
+    const body = await req.json();
+    const doctorId = body?.doctor_id;
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (typeof doctorId !== "string" || !/^[0-9a-f-]{36}$/i.test(doctorId) ||
+        !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      return json({ error: "ডাক্তারের সঠিক ID ও Email দিন" }, 400);
+    }
+
+    const { data: doctor, error: doctorError } = await admin
+      .from("doctors").select("id,facility_id,auth_user_id,doctor_name")
+      .eq("id", doctorId).maybeSingle();
+    if (doctorError) throw doctorError;
+    if (!doctor) return json({ error: "ডাক্তার পাওয়া যায়নি" }, 404);
+
+    const { data: facility, error: facilityError } = await admin
+      .from("facilities").select("id")
+      .eq("id", doctor.facility_id).eq("owner_id", authData.user.id)
+      .maybeSingle();
+    if (facilityError) throw facilityError;
+    if (!facility) return json({ error: "এই ডাক্তারের Account যুক্ত করার অনুমতি নেই" }, 403);
+
+    const { data: usersData, error: usersError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    if (usersError) throw usersError;
+    let doctorUser = usersData.users.find(user => user.email?.toLowerCase() === email);
+    let invited = false;
+
+    if (!doctorUser) {
+      const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email);
+      if (inviteError) throw inviteError;
+      doctorUser = inviteData.user;
+      invited = true;
+    }
+    if (!doctorUser) return json({ error: "ডাক্তারের Account তৈরি বা খুঁজে পাওয়া যায়নি" }, 500);
+    if (doctor.auth_user_id && doctor.auth_user_id !== doctorUser.id) {
+      return json({ error: "এই ডাক্তারের সঙ্গে অন্য একটি Login Account যুক্ত আছে" }, 409);
+    }
+
+    const { error: updateError } = await admin.from("doctors")
+      .update({ auth_user_id: doctorUser.id })
+      .eq("id", doctorId).eq("facility_id", doctor.facility_id);
+    if (updateError) throw updateError;
+
+    return json({
+      success: true,
+      invited,
+      doctor_name: doctor.doctor_name,
+      message: invited
+        ? "ডাক্তারের Email-এ Invitation পাঠানো হয়েছে। তিনি সেটি গ্রহণ করে Login করতে পারবেন।"
+        : "ডাক্তারের Login Account যুক্ত হয়েছে। তিনি এখন Login করতে পারবেন।",
+    });
+  } catch (error) {
+    console.error("doctor access error", error);
+    return json({ error: error instanceof Error ? error.message : "Doctor Account যুক্ত করা যায়নি" }, 400);
+  }
+});
