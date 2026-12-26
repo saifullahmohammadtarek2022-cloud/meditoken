@@ -96,7 +96,9 @@ function App() {
   });
 
   const [doctorForm, setDoctorForm] = useState({ doctor_name: "", specialty: "" });
+  const [editingDoctorId, setEditingDoctorId] = useState(null);
   const [serviceForm, setServiceForm] = useState({ name: "", category: "general", price: "" });
+  const [editingServiceId, setEditingServiceId] = useState(null);
 
   const message = (text) => {
     setNotice(text);
@@ -458,22 +460,46 @@ function App() {
     if (!doctorForm.doctor_name.trim()) return;
 
     try {
-      await api("doctors", session.access_token, {
-        method: "POST",
-        body: JSON.stringify({
-          facility_id: activeFacilityId,
-          doctor_name: doctorForm.doctor_name.trim(),
-          specialty: doctorForm.specialty.trim() || "General",
-          available: true
-        })
-      });
-
+      const doctorPayload = {
+        doctor_name: doctorForm.doctor_name.trim(),
+        specialty: doctorForm.specialty.trim() || "General"
+      };
+      if (editingDoctorId) {
+        await api(`doctors?id=eq.${editingDoctorId}&facility_id=eq.${activeFacilityId}`, session.access_token, {
+          method: "PATCH", body: JSON.stringify(doctorPayload)
+        });
+      } else {
+        await api("doctors", session.access_token, {
+          method: "POST",
+          body: JSON.stringify({ ...doctorPayload, facility_id: activeFacilityId, available: true })
+        });
+      }
       setDoctorForm({ doctor_name: "", specialty: "" });
+      setEditingDoctorId(null);
       await loadDashboard();
       await loadCatalog();
-      message("নতুন ডাক্তার যোগ হয়েছে");
+      message(editingDoctorId ? "ডাক্তারের তথ্য আপডেট হয়েছে" : "নতুন ডাক্তার যোগ হয়েছে");
     } catch (err) {
       message(err.message);
+    }
+  };
+
+  const editDoctor = (doctor) => {
+    setDoctorForm({ doctor_name: doctor.doctor_name || "", specialty: doctor.specialty || "" });
+    setEditingDoctorId(doctor.id);
+    setTab("doctors");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const deleteDoctor = async (doctor) => {
+    if (!window.confirm(`${doctor.doctor_name} মুছে ফেলতে চান? আগে কোনো Appointment/Token থাকলে মুছতে পারবে না; তখন Unavailable করুন।`)) return;
+    try {
+      await api(`doctors?id=eq.${doctor.id}&facility_id=eq.${activeFacilityId}`, session.access_token, { method: "DELETE" });
+      await loadDashboard();
+      await loadCatalog();
+      message("ডাক্তার মুছে ফেলা হয়েছে");
+    } catch (err) {
+      message("ডাক্তারটির পুরোনো Appointment/Token থাকায় মুছতে পারিনি। Unavailable করে রাখুন।");
     }
   };
 
@@ -497,23 +523,47 @@ function App() {
     if (!serviceForm.name.trim()) return;
 
     try {
-      await api("services", session.access_token, {
-        method: "POST",
-        body: JSON.stringify({
-          facility_id: activeFacilityId,
-          name: serviceForm.name.trim(),
-          category: serviceForm.category || "general",
-          price: serviceForm.price ? Number(serviceForm.price) : 0,
-          is_active: true
-        })
-      });
-
+      const servicePayload = {
+        name: serviceForm.name.trim(),
+        category: serviceForm.category || "general",
+        price: serviceForm.price ? Number(serviceForm.price) : 0
+      };
+      if (editingServiceId) {
+        await api(`services?id=eq.${editingServiceId}&facility_id=eq.${activeFacilityId}`, session.access_token, {
+          method: "PATCH", body: JSON.stringify(servicePayload)
+        });
+      } else {
+        await api("services", session.access_token, {
+          method: "POST",
+          body: JSON.stringify({ ...servicePayload, facility_id: activeFacilityId, is_active: true })
+        });
+      }
       setServiceForm({ name: "", category: "general", price: "" });
+      setEditingServiceId(null);
       await loadDashboard();
       await loadCatalog();
-      message("নতুন Service যোগ হয়েছে");
+      message(editingServiceId ? "Service আপডেট হয়েছে" : "নতুন Service যোগ হয়েছে");
     } catch (err) {
       message(err.message);
+    }
+  };
+
+  const editService = (service) => {
+    setServiceForm({ name: service.name || "", category: service.category || "general", price: String(service.price ?? "") });
+    setEditingServiceId(service.id);
+    setTab("services");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const deleteService = async (service) => {
+    if (!window.confirm(`“${service.name}” Service স্থায়ীভাবে মুছে ফেলতে চান?`)) return;
+    try {
+      await api(`services?id=eq.${service.id}&facility_id=eq.${activeFacilityId}`, session.access_token, { method: "DELETE" });
+      await loadDashboard();
+      await loadCatalog();
+      message("Service মুছে ফেলা হয়েছে");
+    } catch (err) {
+      message("Service মুছতে পারিনি: " + err.message);
     }
   };
 
@@ -851,16 +901,21 @@ function App() {
                   <input style={css.input} value={doctorForm.specialty}
                     onChange={e => setDoctorForm({ ...doctorForm, specialty: e.target.value })}
                     placeholder="General Medicine" />
-                  <button style={css.button} disabled={busy}>Add Doctor</button>
+                  <button style={css.button} disabled={busy}>{editingDoctorId ? "Save Doctor" : "Add Doctor"}</button>
+                  {editingDoctorId && <button type="button" style={{ ...css.button, background: "#687572" }} onClick={() => { setEditingDoctorId(null); setDoctorForm({ doctor_name: "", specialty: "" }); }}>Cancel Edit</button>}
                 </form>
 
                 <hr style={{ border: 0, borderTop: "1px solid #eee", margin: "20px 0" }} />
                 {data.doctors.map(d => (
                   <div key={d.id} style={{ padding: 12, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                     <div><strong>{d.doctor_name}</strong><div style={css.muted}>{d.specialty}</div></div>
-                    <button style={d.available ? css.button : css.red} onClick={() => toggleDoctor(d)}>
-                      {d.available ? "Available" : "Unavailable"}
-                    </button>
+                    <div>
+                      <button style={css.button} onClick={() => editDoctor(d)}>Edit</button>
+                      <button style={d.available ? css.button : css.red} onClick={() => toggleDoctor(d)}>
+                        {d.available ? "Available" : "Unavailable"}
+                      </button>
+                      <button style={css.red} onClick={() => deleteDoctor(d)}>Delete</button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -882,7 +937,8 @@ function App() {
                   <input style={css.input} type="number" min="0" value={serviceForm.price}
                     onChange={e => setServiceForm({ ...serviceForm, price: e.target.value })}
                     placeholder="0" />
-                  <button style={css.button} disabled={busy}>Add Service</button>
+                  <button style={css.button} disabled={busy}>{editingServiceId ? "Save Service" : "Add Service"}</button>
+                  {editingServiceId && <button type="button" style={{ ...css.button, background: "#687572" }} onClick={() => { setEditingServiceId(null); setServiceForm({ name: "", category: "general", price: "" }); }}>Cancel Edit</button>}
                 </form>
 
                 <hr style={{ border: 0, borderTop: "1px solid #eee", margin: "20px 0" }} />
@@ -892,9 +948,13 @@ function App() {
                       <strong>{s.name}</strong>
                       <div style={css.muted}>{s.category} · ৳{s.price || 0}</div>
                     </div>
-                    <button style={s.is_active ? css.button : css.red} onClick={() => toggleService(s)}>
-                      {s.is_active ? "Active" : "Inactive"}
-                    </button>
+                    <div>
+                      <button style={css.button} onClick={() => editService(s)}>Edit</button>
+                      <button style={s.is_active ? css.button : css.red} onClick={() => toggleService(s)}>
+                        {s.is_active ? "Active" : "Inactive"}
+                      </button>
+                      <button style={css.red} onClick={() => deleteService(s)}>Delete</button>
+                    </div>
                   </div>
                 ))}
               </div>
