@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
           supabase.from("doctor_closed_dates")
             .select("doctor_id,closed_date")
             .eq("facility_id", facilityId)
-            .gte("closed_date", new Date().toISOString().slice(0, 10)),
+            .gte("closed_date", new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date())),
         ]);
 
       if (doctorsError) throw doctorsError;
