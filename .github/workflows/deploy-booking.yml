@@ -7,6 +7,7 @@ on:
       - security/multi-tenant-foundation
     paths:
       - "supabase/functions/booking/**"
+      - "supabase/migrations/20261226000100_multi_tenant_security_foundation.sql"
       - ".github/workflows/deploy-booking.yml"
 
 jobs:
@@ -32,3 +33,20 @@ jobs:
             exit 1
           fi
           supabase functions deploy booking --project-ref "$SUPABASE_PROJECT_REF" --yes
+
+      - name: Apply multi-tenant security migration
+        if: github.event_name == 'push' && contains(github.event.head_commit.message, 'Apply MediToken security migration')
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          set -euo pipefail
+          jq -n --rawfile query supabase/migrations/20261226000100_multi_tenant_security_foundation.sql \
+            --arg name "20261226000100_multi_tenant_security_foundation" \
+            '{name: $name, query: $query}' > /tmp/migration.json
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.supabase.com/v1/projects/${SUPABASE_PROJECT_REF}/database/migrations" \
+            --header "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
+            --header "Content-Type: application/json" \
+            --data-binary @/tmp/migration.json
