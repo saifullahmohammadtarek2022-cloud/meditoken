@@ -84,3 +84,36 @@
 @media (min-width: 1400px) {
   .booking-card { width: min(100%, 820px); }
 }
+
+
+/* Fix stray text caret throughout the app; preserve editable form controls */
+.app-shell,
+.app-shell *:not(input):not(textarea):not(select):not([contenteditable="true"]) {
+  caret-color: transparent !important;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.app-shell input,
+.app-shell textarea,
+.app-shell select,
+.app-shell [contenteditable="true"] {
+  caret-color: auto !important;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Keep brand on the left and navigation grouped on the right on desktop */
+@media (min-width: 900px) {
+  .app-header {
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+  }
+  .app-header > .brand-logo { flex: 0 0 auto; }
+  .app-header > div:last-child {
+    flex: 0 0 auto;
+    margin-left: auto;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+}
