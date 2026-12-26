@@ -113,26 +113,28 @@ Deno.serve(async (req) => {
     const { facility_id, name, phone, service, doctor_id, date, time } = body;
     if (!isUuid(facility_id) || !isUuid(doctor_id) ||
         typeof name !== "string" || typeof phone !== "string" ||
-        typeof service !== "string" || typeof date !== "string" || typeof time !== "string") {
+        typeof service !== "string" || typeof date !== "string" || (time !== undefined && typeof time !== "string")) {
       return json({ error: "সব তথ্য সঠিকভাবে পূরণ করুন" }, 400);
     }
 
     if (name.trim().length < 2 || name.trim().length > 100 ||
         !/^01[3-9]\d{8}$/.test(phone.trim()) ||
         service.trim().length === 0 || service.length > 150 ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) || (time !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) {
       return json({ error: "নাম, সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর, সার্ভিস ও তারিখ দিন" }, 400);
     }
 
-    const { data, error } = await supabase.rpc("create_meditoken_booking", {
+    const rpcArgs = {
       p_facility_id: facility_id,
       p_name: name.trim(),
       p_phone: phone.trim(),
       p_service: service.trim(),
       p_doctor_id: doctor_id,
       p_date: date,
-      p_time: time + ":00",
-    });
+    };
+    const { data, error } = time
+      ? await supabase.rpc("create_meditoken_booking", { ...rpcArgs, p_time: time + ":00" })
+      : await supabase.rpc("create_meditoken_booking", rpcArgs);
 
     if (error) {
       return json({ error: error.message || "Booking করা যায়নি" }, 400);
