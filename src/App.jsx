@@ -67,7 +67,7 @@ function BrandLogo() {
 
 function App() {
   const [page, setPage] = useState("booking");
-  const [activeFacilityId, setActiveFacilityId] = useState("1d869664-9b68-439f-be79-fe01f5400ec1");
+  const [activeFacilityId, setActiveFacilityId] = useState("");
   const [facilities, setFacilities] = useState([]);
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
   const [registration, setRegistration] = useState({ name: "", facility_type: "clinic" });
