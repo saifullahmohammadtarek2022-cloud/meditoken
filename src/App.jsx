@@ -85,6 +85,11 @@ function App() {
     name: "", phone: "", service: "", doctor_id: "", date: today()
   });
   const [bookingResult, setBookingResult] = useState(null);
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  const phoneIsValid = /^01[3-9]\d{8}$/.test(form.phone.trim());
+  const phoneError = phoneTouched && !phoneIsValid
+    ? (form.phone.trim() ? "সঠিক বাংলাদেশি ১১ সংখ্যার মোবাইল নম্বর দিন (01XXXXXXXXX)।" : "মোবাইল নম্বর লিখুন।")
+    : "";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -145,6 +150,11 @@ function App() {
     setBusy(true);
     setNotice("");
     setBookingResult(null);
+    setPhoneTouched(true);
+    if (!/^01[3-9]\d{8}$/.test(form.phone.trim())) {
+      setBusy(false);
+      return;
+    }
 
     try {
       const res = await fetch(`${SUPABASE_URL}/functions/v1/booking`, {
@@ -171,6 +181,7 @@ function App() {
 
       setBookingResult(result);
       setForm({ name: "", phone: "", service: "", doctor_id: "", date: today() });
+      setPhoneTouched(false);
       message("আপনার অ্যাপয়েন্টমেন্ট সফল হয়েছে!");
     } catch (err) {
       message(err.message);
@@ -648,9 +659,36 @@ function App() {
                 placeholder="আপনার পূর্ণ নাম" />
 
               <label style={css.field}>মোবাইল নম্বর</label>
-              <input style={css.input} required value={form.phone}
-                onChange={e => setForm({ ...form, phone: e.target.value })}
-                placeholder="01XXXXXXXXX" />
+              <input
+                style={{
+                  ...css.input,
+                  border: phoneError ? "2px solid #C84630" : css.input.border,
+                  outline: phoneError ? "1px solid #C84630" : "none"
+                }}
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel-national"
+                required
+                maxLength={11}
+                pattern="01[3-9][0-9]{8}"
+                title="বাংলাদেশি ১১ সংখ্যার নম্বর দিন: 01XXXXXXXXX"
+                value={form.phone}
+                aria-invalid={!!phoneError}
+                aria-describedby="booking-phone-error"
+                onBlur={() => setPhoneTouched(true)}
+                onChange={e => {
+                  const digits = e.target.value.replace(/\D/g, "").slice(0, 11);
+                  setForm({ ...form, phone: digits });
+                  if (!phoneTouched) setPhoneTouched(true);
+                }}
+                placeholder="01XXXXXXXXX"
+              />
+              {phoneError && (
+                <div id="booking-phone-error" role="alert" style={{ color: "#C84630", fontSize: 13, fontWeight: 600, margin: "-8px 0 14px" }}>
+                  ⚠ {phoneError}
+                </div>
+              )}
+              <div style={{ ...css.muted, margin: "-8px 0 14px" }}>বাংলাদেশি ১১ সংখ্যার নম্বর দিন। +880 বা 00880 লাগবে না।</div>
 
               <label style={css.field}>সেবা নির্বাচন করুন</label>
               <select style={css.input} required value={form.service}
