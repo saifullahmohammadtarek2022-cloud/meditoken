@@ -35,6 +35,38 @@ Deno.serve(async (req) => {
 
     const body = await req.json();
 
+    if (body?.action === "set_doctor_status") {
+      const doctorId = body?.doctor_id;
+      const nextStatus = body?.status;
+      if (typeof doctorId !== "string" || !/^[0-9a-f-]{36}$/i.test(doctorId) ||
+          !["approved", "suspended"].includes(nextStatus)) {
+        return json({ error: "Doctor ও Access Status সঠিক নয়" }, 400);
+      }
+      const { data: doctor, error: doctorError } = await admin
+        .from("doctors").select("id,facility_id,doctor_name")
+        .eq("id", doctorId).maybeSingle();
+      if (doctorError) throw doctorError;
+      if (!doctor) return json({ error: "Doctor পাওয়া যায়নি" }, 404);
+      const { data: facility, error: facilityError } = await admin
+        .from("facilities").select("id")
+        .eq("id", doctor.facility_id).eq("owner_id", authData.user.id)
+        .eq("is_approved", true).maybeSingle();
+      if (facilityError) throw facilityError;
+      if (!facility) return json({ error: "শুধু এই প্রতিষ্ঠানের অনুমোদিত Facility Owner/Admin Doctor Access পরিবর্তন করতে পারবেন" }, 403);
+      const { data: updated, error: updateError } = await admin
+        .from("doctors")
+        .update({
+          doctor_access_status: nextStatus,
+          approved_at: nextStatus === "approved" ? new Date().toISOString() : null,
+          approved_by: nextStatus === "approved" ? authData.user.id : null
+        })
+        .eq("id", doctorId).eq("facility_id", doctor.facility_id)
+        .select("id,doctor_access_status,approved_at").maybeSingle();
+      if (updateError) throw updateError;
+      if (!updated) return json({ error: "Doctor Access Status পরিবর্তন করা যায়নি" }, 500);
+      return json({ success: true, doctor: updated, message: nextStatus === "approved" ? "ডাক্তারের Access অনুমোদিত হয়েছে" : "ডাক্তারের Access বন্ধ করা হয়েছে" });
+    }
+
     if (body?.action === "complete_appointment") {
       const appointmentId = body?.appointment_id;
       if (typeof appointmentId !== "string" || !/^[0-9a-f-]{36}$/i.test(appointmentId)) {
