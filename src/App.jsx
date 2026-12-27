@@ -1076,7 +1076,7 @@ function App() {
         {page === "platform" && session && isPlatformOwner && (
           <section style={css.card}>
             <h2 style={css.title}>Platform Owner Dashboard</h2>
-            <p style={css.muted}>সব Facility এবং Doctor-এর Access পরিচালনা করুন।</p>
+            <p style={css.muted}>সব Facility ও Doctor-এর তথ্য এবং Approval Status শুধু দেখতে পারবেন। Doctor Approve বা Suspend করার ক্ষমতা Facility Owner-এর।</p>
             <h3>Facility Management</h3>
             {facilities.map(f => (
               <div key={f.id} style={{ padding: 14, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
@@ -1102,10 +1102,7 @@ function App() {
                     {d.doctor_access_status === "approved" ? "Approved" : d.doctor_access_status === "suspended" ? "Suspended" : "Pending Approval"}
                   </div>
                 </div>
-                <button disabled={busy} style={d.doctor_access_status === "approved" ? css.red : css.button}
-                  onClick={() => setDoctorAuthorization(d, d.doctor_access_status === "approved" ? "suspended" : "approved")}>
-                  {d.doctor_access_status === "approved" ? "Suspend Access" : "Approve Doctor"}
-                </button>
+
               </div>
             ))}
             <button style={css.red} onClick={logout}>Logout</button>
