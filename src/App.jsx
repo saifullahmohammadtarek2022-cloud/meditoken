@@ -776,23 +776,55 @@ function App() {
       start_time: draft.is_open ? draft.start_time : null, end_time: draft.is_open ? draft.end_time : null,
       slot_duration_minutes: Number(draft.slot_duration_minutes), updated_by: session.user.id };
     try {
-      if (existing) await api("doctor_weekly_schedules?id=eq." + existing.id, session.access_token, { method: "PATCH", body: JSON.stringify(payload) });
-      else await api("doctor_weekly_schedules", session.access_token, { method: "POST", body: JSON.stringify(payload) });
-      if (page === "doctor") await loadDoctorDashboard(); else await loadDashboard();
+      const savedRows = await api(
+        existing ? "doctor_weekly_schedules?id=eq." + existing.id : "doctor_weekly_schedules",
+        session.access_token,
+        {
+          method: existing ? "PATCH" : "POST",
+          body: JSON.stringify(payload),
+          headers: { Prefer: "return=representation" }
+        }
+      );
+      const savedRow = Array.isArray(savedRows) ? savedRows[0] : savedRows;
+      const nextRow = savedRow || { ...payload, ...(existing ? { id: existing.id } : {}) };
+      setData(old => ({
+        ...old,
+        schedules: [...old.schedules.filter(row => !(row.doctor_id === doctor.id && row.day_of_week === day)), nextRow]
+      }));
+      setCatalog(old => ({
+        ...old,
+        schedules: [...old.schedules.filter(row => !(row.doctor_id === doctor.id && row.day_of_week === day)), nextRow]
+      }));
+      setScheduleDrafts(old => { const next = { ...old }; delete next[scheduleKey(doctor.id, day)]; return next; });
       message("ডাক্তারের সাপ্তাহিক শিডিউল সংরক্ষণ হয়েছে");
-    } catch (err) { message(err.message); }
+    } catch (err) { message("শিডিউল সংরক্ষণ হয়নি: " + err.message); }
   };
   const addDoctorClosedDate = async doctor => {
     const closed_date = closedDateDrafts[doctor.id];
     if (!closed_date) return message("বন্ধের তারিখ নির্বাচন করুন");
+    if (data.closed_dates.some(row => row.doctor_id === doctor.id && row.closed_date === closed_date)) {
+      return message("এই তারিখটি আগে থেকেই বন্ধ হিসেবে যোগ করা আছে");
+    }
     try {
-      await api("doctor_closed_dates", session.access_token, { method: "POST", body: JSON.stringify({ facility_id: activeFacilityId, doctor_id: doctor.id, closed_date, created_by: session.user.id }) });
-      await loadDashboard(); message("ডাক্তারের চেম্বার বন্ধের তারিখ যোগ হয়েছে");
-    } catch (err) { message(err.message); }
+      const inserted = await api("doctor_closed_dates", session.access_token, {
+        method: "POST",
+        body: JSON.stringify({ facility_id: activeFacilityId, doctor_id: doctor.id, closed_date, created_by: session.user.id })
+      });
+      const insertedRow = Array.isArray(inserted) ? inserted[0] : inserted;
+      const nextRow = insertedRow || { facility_id: activeFacilityId, doctor_id: doctor.id, closed_date };
+      setData(old => ({ ...old, closed_dates: [...old.closed_dates, nextRow] }));
+      setCatalog(old => ({ ...old, closed_dates: [...old.closed_dates, nextRow] }));
+      setClosedDateDrafts(old => ({ ...old, [doctor.id]: "" }));
+      message("ডাক্তারের চেম্বার বন্ধের তারিখ যোগ হয়েছে");
+    } catch (err) { message("বন্ধের তারিখ যোগ হয়নি: " + err.message); }
   };
   const removeDoctorClosedDate = async row => {
-    try { await api("doctor_closed_dates?id=eq." + row.id + "&facility_id=eq." + activeFacilityId, session.access_token, { method: "DELETE" }); await loadDashboard(); message("বন্ধের তারিখ সরানো হয়েছে"); }
-    catch (err) { message(err.message); }
+    try {
+      await api("doctor_closed_dates?id=eq." + row.id + "&facility_id=eq." + activeFacilityId, session.access_token, { method: "DELETE" });
+      setData(old => ({ ...old, closed_dates: old.closed_dates.filter(item => item.id !== row.id) }));
+      setCatalog(old => ({ ...old, closed_dates: old.closed_dates.filter(item => item.id !== row.id) }));
+      message("বন্ধের তারিখ সরানো হয়েছে");
+    } catch (err) { message("বন্ধের তারিখ সরানো যায়নি: " + err.message); }
   };
 
   const doctorName = (id) =>
