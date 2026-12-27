@@ -41,10 +41,11 @@ Deno.serve(async (req) => {
         return json({ error: "সঠিক Appointment নির্বাচন করুন" }, 400);
       }
       const { data: doctorProfile, error: profileError } = await admin
-        .from("doctors").select("id,facility_id")
+        .from("doctors").select("id,facility_id,doctor_access_status")
         .eq("auth_user_id", authData.user.id).maybeSingle();
       if (profileError) throw profileError;
       if (!doctorProfile) return json({ error: "এই Login-এর সঙ্গে কোনো Doctor যুক্ত নেই" }, 403);
+      if (doctorProfile.doctor_access_status !== "approved") return json({ error: "Facility Owner/Admin এখনো Doctor Access অনুমোদন করেননি" }, 403);
 
       const { data: updated, error: updateError } = await admin
         .from("appointments")
