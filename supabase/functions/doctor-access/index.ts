@@ -47,12 +47,16 @@ Deno.serve(async (req) => {
         .eq("id", doctorId).maybeSingle();
       if (doctorError) throw doctorError;
       if (!doctor) return json({ error: "Doctor পাওয়া যায়নি" }, 404);
-      const { data: facility, error: facilityError } = await admin
-        .from("facilities").select("id")
-        .eq("id", doctor.facility_id).eq("owner_id", authData.user.id)
-        .eq("is_approved", true).maybeSingle();
-      if (facilityError) throw facilityError;
-      if (!facility) return json({ error: "শুধু এই প্রতিষ্ঠানের অনুমোদিত Facility Owner/Admin Doctor Access পরিবর্তন করতে পারবেন" }, 403);
+      const { data: platformOwner, error: platformOwnerError } = await callerClient.rpc("is_platform_owner");
+      if (platformOwnerError) throw platformOwnerError;
+      if (platformOwner !== true) {
+        const { data: facility, error: facilityError } = await admin
+          .from("facilities").select("id")
+          .eq("id", doctor.facility_id).eq("owner_id", authData.user.id)
+          .eq("is_approved", true).maybeSingle();
+        if (facilityError) throw facilityError;
+        if (!facility) return json({ error: "শুধু Platform Owner অথবা এই প্রতিষ্ঠানের অনুমোদিত Facility Owner/Admin Doctor Access পরিবর্তন করতে পারবেন" }, 403);
+      }
       const { data: updated, error: updateError } = await admin
         .from("doctors")
         .update({

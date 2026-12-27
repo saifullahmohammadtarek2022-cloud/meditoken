@@ -81,6 +81,7 @@ function App() {
   const [activeFacilityId, setActiveFacilityId] = useState("");
   const [facilities, setFacilities] = useState([]);
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
+  const [platformDoctors, setPlatformDoctors] = useState([]);
   const [doctorProfile, setDoctorProfile] = useState(null);
   const [doctorEmailDrafts, setDoctorEmailDrafts] = useState({});
   const [registration, setRegistration] = useState({ name: "", facility_type: "clinic" });
@@ -491,8 +492,18 @@ function App() {
     } catch (err) { message(err.message); }
   };
 
+  const loadPlatformDoctors = useCallback(async () => {
+    if (!session?.access_token || !isPlatformOwner) return;
+    try {
+      const rows = await api("doctors?select=id,doctor_name,specialty,facility_id,doctor_access_status,facilities(name)&order=doctor_name.asc", session.access_token);
+      setPlatformDoctors(rows || []);
+    } catch (err) { message("Doctor তালিকা লোড হয়নি: " + err.message); }
+  }, [session, isPlatformOwner]);
+
+  useEffect(() => { if (page === "platform" && isPlatformOwner) loadPlatformDoctors(); }, [page, isPlatformOwner, loadPlatformDoctors]);
+
   const setDoctorAuthorization = async (doctor, nextStatus) => {
-    if (!session?.access_token || !activeFacilityId) return message("Facility Admin Session পাওয়া যায়নি। আবার Login করুন।");
+    if (!session?.access_token) return message("Login Session পাওয়া যায়নি। আবার Login করুন।");
     setBusy(true);
     try {
       const res = await fetch(`${SUPABASE_URL}/functions/v1/doctor-access`, {
@@ -502,7 +513,8 @@ function App() {
       });
       const result = await res.json();
       if (!res.ok || !result.success) throw new Error(result.error || "Doctor Access পরিবর্তন করা যায়নি");
-      await loadDashboard();
+      if (isPlatformOwner) await loadPlatformDoctors();
+      else await loadDashboard();
       message(result.message || (nextStatus === "approved" ? "Doctor Approved" : "Doctor Suspended"));
     } catch (err) { message(err.message); }
     finally { setBusy(false); }
@@ -972,7 +984,8 @@ function App() {
         {page === "platform" && session && isPlatformOwner && (
           <section style={css.card}>
             <h2 style={css.title}>Platform Owner Dashboard</h2>
-            <p style={css.muted}>সব Hospital / Clinic Registration ও Approval পরিচালনা করুন।</p>
+            <p style={css.muted}>সব Facility এবং Doctor-এর Access পরিচালনা করুন।</p>
+            <h3>Facility Management</h3>
             {facilities.map(f => (
               <div key={f.id} style={{ padding: 14, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
                 <div>
@@ -983,6 +996,24 @@ function App() {
                   {!f.is_approved && <button style={css.button} onClick={() => approveFacility(f)}>Approve & Publish</button>}
                   {f.is_approved && <button style={css.button} onClick={() => { setActiveFacilityId(f.id); setPage("admin"); }}>Open Facility</button>}
                 </div>
+              </div>
+            ))}
+            <h3 style={{ marginTop: 24 }}>Doctor Access Approval</h3>
+            <p style={css.muted}>Platform Owner হিসেবে সব প্রতিষ্ঠানের Doctor Approve বা Suspend করতে পারবেন। Facility Owner/Admin শুধু নিজের প্রতিষ্ঠানের Doctor নিয়ন্ত্রণ করবেন।</p>
+            {platformDoctors.length === 0 && <p style={css.muted}>এখনো কোনো Doctor পাওয়া যায়নি।</p>}
+            {platformDoctors.map(d => (
+              <div key={d.id} style={{ padding: 12, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                <div>
+                  <strong>{d.doctor_name}</strong>
+                  <div style={css.muted}>{d.facilities?.name || "Facility"} · {d.specialty || "Doctor"}</div>
+                  <div style={{ ...css.muted, color: d.doctor_access_status === "approved" ? "#166534" : d.doctor_access_status === "suspended" ? "#C84630" : "#9A6700", fontWeight: 700 }}>
+                    {d.doctor_access_status === "approved" ? "Approved" : d.doctor_access_status === "suspended" ? "Suspended" : "Pending Approval"}
+                  </div>
+                </div>
+                <button disabled={busy} style={d.doctor_access_status === "approved" ? css.red : css.button}
+                  onClick={() => setDoctorAuthorization(d, d.doctor_access_status === "approved" ? "suspended" : "approved")}>
+                  {d.doctor_access_status === "approved" ? "Suspend Access" : "Approve Doctor"}
+                </button>
               </div>
             ))}
             <button style={css.red} onClick={logout}>Logout</button>
