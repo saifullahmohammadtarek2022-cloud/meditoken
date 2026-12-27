@@ -901,11 +901,19 @@ function App() {
         <header className="app-header" style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <BrandLogo />
           <div>
-            <button style={css.button} onClick={() => setPage("booking")}>Patient Booking</button>
-            <button style={css.button} onClick={() => setPage("register")}>Facility Registration</button>
-            <button style={css.button} onClick={() => setPage(session ? (doctorProfile ? "doctor" : (isPlatformOwner ? "platform" : "admin")) : "login")}>
-              {session ? (doctorProfile ? "Doctor Dashboard" : (isPlatformOwner ? "Platform Owner" : "Dashboard")) : "Admin Login"}
-            </button>
+            <button style={css.button} onClick={() => setPage("booking")}>Booking Appointment</button>
+            {session && doctorProfile && (
+              <button style={css.button} onClick={() => setPage("doctor")}>Doctor Dashboard</button>
+            )}
+            {session && !doctorProfile && isPlatformOwner && (
+              <button style={css.button} onClick={() => setPage("platform")}>Platform Owner</button>
+            )}
+            {session && !doctorProfile && !isPlatformOwner && (
+              <button style={css.button} onClick={() => setPage("admin")}>Facilities</button>
+            )}
+            {!session && new URLSearchParams(window.location.search).get("staff") === "1" && (
+              <button style={css.button} onClick={() => setPage("login")}>Staff Login</button>
+            )}
           </div>
         </header>
 
@@ -1182,7 +1190,7 @@ function App() {
           <section>
             <div style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
               <div>
-                <h2 style={css.title}>Admin Dashboard</h2>
+                <h2 style={css.title}>Facilities Dashboard</h2>
                 <div style={css.muted}>{facilities.find(f => f.id === activeFacilityId)?.name || "Facility"} · {today()}</div>
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -1209,7 +1217,7 @@ function App() {
               {[
                 ["queue", "Token Queue"],
                 ["appointments", "Appointments"],
-                ["doctors", "Doctors"],
+                ["doctors", "Doctor Management"],
                 ["schedule", "Doctor Schedule"],
                 ["services", "Services"]
               ].map(([value, label]) => (
@@ -1311,7 +1319,7 @@ function App() {
 
             {tab === "doctors" && (
               <div style={css.card}>
-                <h2 style={css.title}>Doctor Management</h2>
+                <h2 style={css.title}>Facilities · Doctor Management</h2>
                 <form onSubmit={addDoctor}>
                   <label style={css.field}>ডাক্তারের নাম</label>
                   <input style={css.input} required value={doctorForm.doctor_name}
