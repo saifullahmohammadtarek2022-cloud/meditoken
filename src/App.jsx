@@ -239,12 +239,14 @@ function App() {
       const auth = await res.json();
       if (!res.ok) throw new Error(auth.msg || auth.message || "Login failed");
 
-      const linkedDoctors = await api("doctors?auth_user_id=eq." + auth.user.id + "&select=id,facility_id,doctor_name,specialty", auth.access_token);
+      const linkedDoctors = await api("doctors?auth_user_id=eq." + auth.user.id + "&select=id,facility_id,doctor_name,specialty,doctor_access_status", auth.access_token);
       if (linkedDoctors?.length) {
         const savedDoctor = { access_token: auth.access_token, refresh_token: auth.refresh_token, user: auth.user };
         setDoctorProfile(linkedDoctors[0]); setFacilities([]); setIsPlatformOwner(false);
         setActiveFacilityId(linkedDoctors[0].facility_id); localStorage.setItem(SESSION_KEY, JSON.stringify(savedDoctor));
-        setSession(savedDoctor); setPage("doctor"); message("Doctor Login সফল হয়েছে"); return;
+        setSession(savedDoctor);
+        if (linkedDoctors[0].doctor_access_status !== "approved") { setPage("doctor-pending"); message("Facility Admin-এর অনুমোদনের অপেক্ষায় আছে"); return; }
+        setPage("doctor"); message("Doctor Login সফল হয়েছে"); return;
       }
       setDoctorProfile(null);
       const ownerCheck = await api("rpc/is_platform_owner", auth.access_token, { method: "POST", body: "{}" });
@@ -347,9 +349,9 @@ function App() {
           if (!cancelled) setSession(currentSession);
         }
 
-        const linkedDoctors = await api("doctors?auth_user_id=eq." + currentSession.user.id + "&select=id,facility_id,doctor_name,specialty", currentSession.access_token);
+        const linkedDoctors = await api("doctors?auth_user_id=eq." + currentSession.user.id + "&select=id,facility_id,doctor_name,specialty,doctor_access_status", currentSession.access_token);
         if (linkedDoctors?.length) {
-          if (!cancelled) { setDoctorProfile(linkedDoctors[0]); setFacilities([]); setIsPlatformOwner(false); setActiveFacilityId(linkedDoctors[0].facility_id); }
+          if (!cancelled) { setDoctorProfile(linkedDoctors[0]); setFacilities([]); setIsPlatformOwner(false); setActiveFacilityId(linkedDoctors[0].facility_id); if (linkedDoctors[0].doctor_access_status !== "approved") setPage("doctor-pending"); }
           return;
         }
         if (!cancelled) setDoctorProfile(null);
@@ -486,6 +488,16 @@ function App() {
       const result = await res.json();
       if (!res.ok || !result.success) throw new Error(result.error || "Appointment সম্পন্ন করা যায়নি");
       await loadDoctorDashboard(); message(result.message || "রোগী দেখা সম্পন্ন হয়েছে");
+    } catch (err) { message(err.message); }
+  };
+
+  const setDoctorAuthorization = async (doctor, nextStatus) => {
+    try {
+      await api(`doctors?id=eq.${doctor.id}&facility_id=eq.${activeFacilityId}`, session.access_token, {
+        method: "PATCH", body: JSON.stringify({ doctor_access_status: nextStatus, approved_at: nextStatus === "approved" ? new Date().toISOString() : null, approved_by: nextStatus === "approved" ? session.user.id : null })
+      });
+      await loadDashboard();
+      message(nextStatus === "approved" ? "ডাক্তারের Access অনুমোদন করা হয়েছে" : "ডাক্তারের Access বন্ধ করা হয়েছে");
     } catch (err) { message(err.message); }
   };
 
@@ -991,6 +1003,16 @@ function App() {
           </section>
         )}
 
+        {page === "doctor-pending" && doctorProfile && (
+          <section style={css.card}>
+            <h2 style={css.title}>Doctor Approval Pending</h2>
+            <strong>{doctorProfile.doctor_name}</strong>
+            <p>আপনার Login Account যুক্ত হয়েছে। Facility Owner/Admin অনুমোদন না দেওয়া পর্যন্ত Doctor Dashboard, Schedule ও Patient Information ব্যবহার করা যাবে না।</p>
+            <div style={{ ...css.muted, fontWeight: 700 }}>Status: {doctorProfile.doctor_access_status === "suspended" ? "Suspended" : "Pending Approval"}</div>
+            <button style={css.red} onClick={logout}>Logout</button>
+          </section>
+        )}
+
         {page === "doctor" && doctorProfile && (
           <section style={css.card}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
@@ -1170,9 +1192,10 @@ function App() {
                 <hr style={{ border: 0, borderTop: "1px solid #eee", margin: "20px 0" }} />
                 {data.doctors.map(d => (
                   <div key={d.id} style={{ padding: 12, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                    <div><strong>{d.doctor_name}</strong><div style={css.muted}>{d.specialty}</div></div>
+                    <div><strong>{d.doctor_name}</strong><div style={css.muted}>{d.specialty}</div><div style={{ ...css.muted, color: d.doctor_access_status === "approved" ? "#166534" : d.doctor_access_status === "suspended" ? "#C84630" : "#9A6700", fontWeight: 700 }}>Doctor Access: {d.doctor_access_status === "approved" ? "Approved" : d.doctor_access_status === "suspended" ? "Suspended" : "Pending Approval"}</div></div>
                     <div>
-                      <button style={css.button} onClick={() => editDoctor(d)}>Edit</button>
+                      <button style={css.button} onClick={() => setDoctorAuthorization(d, d.doctor_access_status === "approved" ? "suspended" : "approved")}>{d.doctor_access_status === "approved" ? "Suspend Access" : "Approve Doctor"}</button>
+                       <button style={css.button} onClick={() => editDoctor(d)}>Edit</button>
                       <button style={d.available ? css.button : css.red} onClick={() => toggleDoctor(d)}>
                         {d.available ? "Available" : "Unavailable"}
                       </button>
