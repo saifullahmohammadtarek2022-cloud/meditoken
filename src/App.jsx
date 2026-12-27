@@ -502,6 +502,7 @@ function App() {
       if (!res.ok || !result.success) throw new Error(result.error || "Doctor Login যুক্ত করা যায়নি");
       setDoctorEmailDrafts(old => ({ ...old, [doctor.id]: "" }));
       setDoctorInviteToast({
+        doctorId: doctor.id,
         title: result.invited ? "Doctor invitation sent" : "Doctor login account linked",
         detail: result.invited
           ? `Invitation request accepted for ${doctorEmail}. Email delivery may take a few minutes.`
@@ -792,18 +793,6 @@ function App() {
             </button>
           </div>
         </header>
-
-        {doctorInviteToast && (
-          <div className="booking-success-toast doctor-invite-toast" role="status" aria-live="polite">
-            <span className="booking-success-toast-icon">✓</span>
-            <span>
-              <strong>{doctorInviteToast.title}</strong>
-              <small>{doctorInviteToast.detail}</small>
-              {doctorInviteToast.invited && <small>Check Inbox, Spam, and Promotions for the invitation link.</small>}
-            </span>
-            <button type="button" aria-label="Close notification" onClick={() => setDoctorInviteToast(null)}>×</button>
-          </div>
-        )}
 
         {bookingSuccessToast && page === "booking" && (
           <div className="booking-success-toast" role="status" aria-live="polite">
@@ -1192,6 +1181,13 @@ function App() {
                     <div style={{ flexBasis: "100%", display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
                       <input type="email" placeholder="ডাক্তারের Login Email" style={{ ...css.input, flex: 1, minWidth: 180, margin: 0 }} value={doctorEmailDrafts[d.id] || ""} onChange={e => setDoctorEmailDrafts(old => ({ ...old, [d.id]: e.target.value }))} />
                       <button type="button" style={css.button} onClick={() => linkDoctorAccount(d)}>{d.auth_user_id ? "Login Account Update" : "Doctor Login Invite"}</button>
+                      {doctorInviteToast?.doctorId === d.id && (
+                        <div role="status" aria-live="polite" style={{ flexBasis: "100%", display: "flex", alignItems: "center", gap: 6, background: "#91BE9A", color: "#FFFFFF", borderRadius: 7, padding: "6px 9px", fontSize: 11, lineHeight: 1.35, fontWeight: 600, marginTop: 2 }}>
+                          <span aria-hidden="true">✓</span>
+                          <span>{doctorInviteToast.invited ? "Invitation sent" : "Login account linked"} — {doctorInviteToast.email}. {doctorInviteToast.invited ? "Check Inbox / Spam." : "Ready to login."}</span>
+                          <button type="button" aria-label="Close invitation status" onClick={() => setDoctorInviteToast(null)} style={{ marginLeft: "auto", border: 0, background: "transparent", color: "#FFFFFF", fontSize: 16, lineHeight: 1, padding: "0 2px", cursor: "pointer" }}>×</button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
