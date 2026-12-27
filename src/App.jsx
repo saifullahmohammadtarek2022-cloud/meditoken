@@ -110,6 +110,8 @@ function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authMode, setAuthMode] = useState("login");
+  const [recoveryToken, setRecoveryToken] = useState("");
+  const [newPassword, setNewPassword] = useState("");
 
   const [tab, setTab] = useState("queue");
   const [data, setData] = useState({
@@ -176,6 +178,16 @@ function App() {
     const timer = window.setTimeout(() => setDoctorInviteToast(null), 6000);
     return () => window.clearTimeout(timer);
   }, [doctorInviteToast]);
+  useEffect(() => {
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const token = hash.get("access_token");
+    if (hash.get("type") === "recovery" && token) {
+      setRecoveryToken(token);
+      setPage("reset-password");
+      setNotice("নতুন পাসওয়ার্ড সেট করুন।");
+    }
+  }, []);
+
   useEffect(() => { if (activeFacilityId) loadCatalog(); }, [loadCatalog, activeFacilityId]);
 
   const submitBooking = async (e) => {
@@ -223,6 +235,46 @@ function App() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const requestPasswordReset = async () => {
+    if (!email.trim()) { message("আগে Doctor-এর Email লিখুন।"); return; }
+    setBusy(true);
+    setNotice("");
+    try {
+      const redirectTo = window.location.origin;
+      const response = await fetch(`${SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`, {
+        method: "POST",
+        headers: { apikey: ANON_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.msg || result.message || "Reset email পাঠানো যায়নি");
+      message("Password reset link পাঠানো হয়েছে। Email Inbox এবং Spam folder দেখুন।");
+    } catch (err) {
+      message("Reset link পাঠাতে সমস্যা হয়েছে: " + err.message);
+    } finally { setBusy(false); }
+  };
+
+  const saveNewPassword = async (e) => {
+    e.preventDefault();
+    if (newPassword.length < 8) { message("নতুন Password কমপক্ষে ৮ অক্ষরের হতে হবে।"); return; }
+    setBusy(true);
+    try {
+      const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+        method: "PUT",
+        headers: { apikey: ANON_KEY, Authorization: `Bearer ${recoveryToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ password: newPassword })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.msg || result.message || "Password update করা যায়নি");
+      setPassword(""); setNewPassword(""); setRecoveryToken("");
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+      setPage("login"); setAuthMode("login");
+      message("নতুন Password সেট হয়েছে। এখন Doctor Email ও নতুন Password দিয়ে Login করুন।");
+    } catch (err) {
+      message("Password পরিবর্তন হয়নি: " + err.message);
+    } finally { setBusy(false); }
   };
 
   const login = async (e) => {
@@ -1052,6 +1104,19 @@ function App() {
           </section>
         )}
 
+        {page === "reset-password" && recoveryToken && (
+          <section style={{ ...css.card, maxWidth: 450, margin: "30px auto" }}>
+            <h2 style={css.title}>নতুন Password সেট করুন</h2>
+            <p style={css.muted}>Doctor Account-এর জন্য নতুন Password দিন। কমপক্ষে ৮ অক্ষর ব্যবহার করুন।</p>
+            <form onSubmit={saveNewPassword}>
+              <label style={css.field}>নতুন Password</label>
+              <input style={css.input} type="password" required minLength={8} autoComplete="new-password" value={newPassword}
+                onChange={e => setNewPassword(e.target.value)} placeholder="নতুন Password" />
+              <button style={{ ...css.button, width: "100%" }} disabled={busy}>{busy ? "অপেক্ষা করুন..." : "নতুন Password সংরক্ষণ করুন"}</button>
+            </form>
+          </section>
+        )}
+
         {page === "login" && (
           <section style={{ ...css.card, maxWidth: 450, margin: "30px auto" }}>
             <h2 style={css.title}>{authMode === "signup" ? "Facility Admin Account তৈরি করুন" : "Admin Login"}</h2>
@@ -1067,6 +1132,7 @@ function App() {
                 {busy ? "অপেক্ষা করুন..." : authMode === "signup" ? "Create Account" : "Login"}
               </button>
             </form>
+            {authMode === "login" && <button type="button" style={{ ...css.button, width: "100%", background: "#C84630" }} disabled={busy} onClick={requestPasswordReset}>Forgot Password? Email-এ Reset Link পাঠান</button>}
             <button style={{ ...css.button, width: "100%", background: "#687572" }} onClick={() => setAuthMode(authMode === "signup" ? "login" : "signup")}>
               {authMode === "signup" ? "আগে Account আছে? Login করুন" : "নতুন Admin? Sign Up করুন"}
             </button>
