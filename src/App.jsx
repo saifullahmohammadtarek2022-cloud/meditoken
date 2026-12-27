@@ -492,13 +492,20 @@ function App() {
   };
 
   const setDoctorAuthorization = async (doctor, nextStatus) => {
+    if (!session?.access_token || !activeFacilityId) return message("Facility Admin Session পাওয়া যায়নি। আবার Login করুন।");
+    setBusy(true);
     try {
-      await api(`doctors?id=eq.${doctor.id}&facility_id=eq.${activeFacilityId}`, session.access_token, {
-        method: "PATCH", body: JSON.stringify({ doctor_access_status: nextStatus, approved_at: nextStatus === "approved" ? new Date().toISOString() : null, approved_by: nextStatus === "approved" ? session.user.id : null })
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/doctor-access`, {
+        method: "POST",
+        headers: { apikey: ANON_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set_doctor_status", doctor_id: doctor.id, status: nextStatus })
       });
+      const result = await res.json();
+      if (!res.ok || !result.success) throw new Error(result.error || "Doctor Access পরিবর্তন করা যায়নি");
       await loadDashboard();
-      message(nextStatus === "approved" ? "ডাক্তারের Access অনুমোদন করা হয়েছে" : "ডাক্তারের Access বন্ধ করা হয়েছে");
+      message(result.message || (nextStatus === "approved" ? "Doctor Approved" : "Doctor Suspended"));
     } catch (err) { message(err.message); }
+    finally { setBusy(false); }
   };
 
   const linkDoctorAccount = async doctor => {
