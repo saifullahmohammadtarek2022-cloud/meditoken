@@ -7,8 +7,19 @@ const ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
 const SESSION_KEY = "meditoken_session";
 
 const today = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+};
+
+const dhakaTimeNow = () => {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.hour}:${values.minute}`;
 };
 
 const css = {
@@ -70,6 +81,8 @@ function App() {
   const [activeFacilityId, setActiveFacilityId] = useState("");
   const [facilities, setFacilities] = useState([]);
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
+  const [doctorProfile, setDoctorProfile] = useState(null);
+  const [doctorEmailDrafts, setDoctorEmailDrafts] = useState({});
   const [registration, setRegistration] = useState({ name: "", facility_type: "clinic" });
   const [session, setSession] = useState(() => {
     try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); }
@@ -79,13 +92,14 @@ function App() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const [catalog, setCatalog] = useState({ doctors: [], services: [] });
+  const [catalog, setCatalog] = useState({ doctors: [], services: [], schedules: [], closed_dates: [], booked_slots: [] });
   const [publicFacilities, setPublicFacilities] = useState([]);
   const [form, setForm] = useState({
-    name: "", phone: "", service: "", doctor_id: "", date: today()
+    name: "", phone: "", service: "", doctor_id: "", date: today(), time: ""
   });
   const [bookingResult, setBookingResult] = useState(null);
   const [bookingSuccessToast, setBookingSuccessToast] = useState(false);
+  const [doctorInviteToast, setDoctorInviteToast] = useState(null);
   const [phoneTouched, setPhoneTouched] = useState(false);
   const phoneIsValid = /^01[3-9]\d{8}$/.test(form.phone.trim());
   const phoneError = phoneTouched && !phoneIsValid
@@ -98,11 +112,13 @@ function App() {
 
   const [tab, setTab] = useState("queue");
   const [data, setData] = useState({
-    appointments: [], doctors: [], services: [], tokens: [], patients: []
+    appointments: [], doctors: [], services: [], tokens: [], patients: [], schedules: [], closed_dates: []
   });
 
   const [doctorForm, setDoctorForm] = useState({ doctor_name: "", specialty: "" });
   const [editingDoctorId, setEditingDoctorId] = useState(null);
+  const [scheduleDrafts, setScheduleDrafts] = useState({});
+  const [closedDateDrafts, setClosedDateDrafts] = useState({});
   const [serviceForm, setServiceForm] = useState({ name: "", category: "general", price: "" });
   const [editingServiceId, setEditingServiceId] = useState(null);
 
@@ -112,10 +128,10 @@ function App() {
   };
 
   const loadCatalog = useCallback(async () => {
-    setCatalog({ doctors: [], services: [] });
+    setCatalog({ doctors: [], services: [], schedules: [], closed_dates: [], booked_slots: [] });
     try {
       const res = await fetch(
-        `${SUPABASE_URL}/functions/v1/booking?facility_id=${activeFacilityId}`,
+        `${SUPABASE_URL}/functions/v1/booking?facility_id=${activeFacilityId}&date=${form.date}`,
         { headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}` } }
       );
       const result = await res.json();
@@ -123,12 +139,15 @@ function App() {
 
       setCatalog({
         doctors: Array.isArray(result.doctors) ? result.doctors : [],
-        services: Array.isArray(result.services) ? result.services : []
+        services: Array.isArray(result.services) ? result.services : [],
+        schedules: Array.isArray(result.schedules) ? result.schedules : [],
+        closed_dates: Array.isArray(result.closed_dates) ? result.closed_dates : [],
+        booked_slots: Array.isArray(result.booked_slots) ? result.booked_slots : []
       });
     } catch (err) {
       message("ডাক্তার/সার্ভিস লোড হয়নি: " + err.message);
     }
-  }, [activeFacilityId]);
+  }, [activeFacilityId, form.date]);
 
   const loadPublicFacilities = useCallback(async () => {
     try {
@@ -150,6 +169,12 @@ function App() {
     const timer = window.setTimeout(() => setBookingSuccessToast(false), 3800);
     return () => window.clearTimeout(timer);
   }, [bookingSuccessToast]);
+
+  useEffect(() => {
+    if (!doctorInviteToast) return;
+    const timer = window.setTimeout(() => setDoctorInviteToast(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [doctorInviteToast]);
   useEffect(() => { if (activeFacilityId) loadCatalog(); }, [loadCatalog, activeFacilityId]);
 
   const submitBooking = async (e) => {
@@ -177,7 +202,8 @@ function App() {
           phone: form.phone.trim(),
           service: form.service,
           doctor_id: form.doctor_id,
-          date: form.date
+          date: form.date,
+          time: form.time
         })
       });
 
@@ -188,7 +214,7 @@ function App() {
 
       setBookingResult(result);
       setBookingSuccessToast(true);
-      setForm({ name: "", phone: "", service: "", doctor_id: "", date: today() });
+      setForm({ name: "", phone: "", service: "", doctor_id: "", date: today(), time: "" });
       setPhoneTouched(false);
       message("আপনার অ্যাপয়েন্টমেন্ট সফল হয়েছে!");
     } catch (err) {
@@ -213,6 +239,16 @@ function App() {
       const auth = await res.json();
       if (!res.ok) throw new Error(auth.msg || auth.message || "Login failed");
 
+      const linkedDoctors = await api("doctors?auth_user_id=eq." + auth.user.id + "&select=id,facility_id,doctor_name,specialty,doctor_access_status", auth.access_token);
+      if (linkedDoctors?.length) {
+        const savedDoctor = { access_token: auth.access_token, refresh_token: auth.refresh_token, user: auth.user };
+        setDoctorProfile(linkedDoctors[0]); setFacilities([]); setIsPlatformOwner(false);
+        setActiveFacilityId(linkedDoctors[0].facility_id); localStorage.setItem(SESSION_KEY, JSON.stringify(savedDoctor));
+        setSession(savedDoctor);
+        if (linkedDoctors[0].doctor_access_status !== "approved") { setPage("doctor-pending"); message("Facility Admin-এর অনুমোদনের অপেক্ষায় আছে"); return; }
+        setPage("doctor"); message("Doctor Login সফল হয়েছে"); return;
+      }
+      setDoctorProfile(null);
       const ownerCheck = await api("rpc/is_platform_owner", auth.access_token, { method: "POST", body: "{}" });
       const platformOwner = ownerCheck === true;
       const facilityRows = await api(
@@ -279,6 +315,7 @@ function App() {
     setSession(null);
     setFacilities([]);
     setIsPlatformOwner(false);
+    setDoctorProfile(null);
     setPage("booking");
     message("Logout হয়েছে");
   };
@@ -312,6 +349,12 @@ function App() {
           if (!cancelled) setSession(currentSession);
         }
 
+        const linkedDoctors = await api("doctors?auth_user_id=eq." + currentSession.user.id + "&select=id,facility_id,doctor_name,specialty,doctor_access_status", currentSession.access_token);
+        if (linkedDoctors?.length) {
+          if (!cancelled) { setDoctorProfile(linkedDoctors[0]); setFacilities([]); setIsPlatformOwner(false); setActiveFacilityId(linkedDoctors[0].facility_id); if (linkedDoctors[0].doctor_access_status !== "approved") setPage("doctor-pending"); }
+          return;
+        }
+        if (!cancelled) setDoctorProfile(null);
         const ownerCheck = await api("rpc/is_platform_owner", currentSession.access_token, {
           method: "POST",
           body: "{}"
@@ -395,15 +438,17 @@ function App() {
 
     try {
       const token = session.access_token;
-      const [appointments, doctors, services, tokens, patients] = await Promise.all([
+      const [appointments, doctors, services, tokens, patients, schedules, closed_dates] = await Promise.all([
         api(`appointments?facility_id=eq.${activeFacilityId}&select=*&order=created_at.desc`, token),
         api(`doctors?facility_id=eq.${activeFacilityId}&select=*&order=doctor_name.asc`, token),
         api(`services?facility_id=eq.${activeFacilityId}&select=*&order=name.asc`, token),
         api(`tokens?facility_id=eq.${activeFacilityId}&token_date=eq.${today()}&select=*&order=token_number.asc`, token),
-        api(`patients?facility_id=eq.${activeFacilityId}&select=*`, token)
+        api(`patients?facility_id=eq.${activeFacilityId}&select=*`, token),
+        api(`doctor_weekly_schedules?facility_id=eq.${activeFacilityId}&select=*&order=day_of_week.asc`, token),
+        api(`doctor_closed_dates?facility_id=eq.${activeFacilityId}&select=*&order=closed_date.asc`, token)
       ]);
 
-      setData({ appointments, doctors, services, tokens, patients });
+      setData({ appointments, doctors, services, tokens, patients, schedules, closed_dates });
     } catch (err) {
       message("Dashboard লোড হয়নি: " + err.message);
     } finally {
@@ -414,6 +459,79 @@ function App() {
   useEffect(() => {
     if (session && page === "admin") loadDashboard();
   }, [session, page, loadDashboard]);
+
+  const loadDoctorDashboard = useCallback(async () => {
+    if (!session?.access_token || !doctorProfile?.id) return;
+    setBusy(true);
+    try {
+      const token = session.access_token;
+      const [appointments, tokens, patients, schedules] = await Promise.all([
+        api("appointments?doctor_id=eq." + doctorProfile.id + "&select=*&order=appointment_date.asc,appointment_time.asc", token),
+        api("tokens?doctor_id=eq." + doctorProfile.id + "&select=*&order=token_date.asc,token_number.asc", token),
+        api("patients?select=*", token),
+        api("doctor_weekly_schedules?doctor_id=eq." + doctorProfile.id + "&select=*&order=day_of_week.asc", token)
+      ]);
+      setData({ appointments, doctors: [doctorProfile], services: [], tokens, patients, schedules, closed_dates: [] });
+    } catch (err) { message("Doctor Dashboard লোড হয়নি: " + err.message); }
+    finally { setBusy(false); }
+  }, [session, doctorProfile]);
+
+  useEffect(() => { if (page === "doctor" && doctorProfile) loadDoctorDashboard(); }, [page, doctorProfile, loadDoctorDashboard]);
+
+  const completeDoctorAppointment = async appointmentId => {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/doctor-access`, {
+        method: "POST",
+        headers: { apikey: ANON_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "complete_appointment", appointment_id: appointmentId })
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) throw new Error(result.error || "Appointment সম্পন্ন করা যায়নি");
+      await loadDoctorDashboard(); message(result.message || "রোগী দেখা সম্পন্ন হয়েছে");
+    } catch (err) { message(err.message); }
+  };
+
+  const setDoctorAuthorization = async (doctor, nextStatus) => {
+    if (!session?.access_token || !activeFacilityId) return message("Facility Admin Session পাওয়া যায়নি। আবার Login করুন।");
+    setBusy(true);
+    try {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/doctor-access`, {
+        method: "POST",
+        headers: { apikey: ANON_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set_doctor_status", doctor_id: doctor.id, status: nextStatus })
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) throw new Error(result.error || "Doctor Access পরিবর্তন করা যায়নি");
+      await loadDashboard();
+      message(result.message || (nextStatus === "approved" ? "Doctor Approved" : "Doctor Suspended"));
+    } catch (err) { message(err.message); }
+    finally { setBusy(false); }
+  };
+
+  const linkDoctorAccount = async doctor => {
+    const doctorEmail = (doctorEmailDrafts[doctor.id] || "").trim();
+    if (!doctorEmail) return message("ডাক্তারের Email লিখুন");
+    try {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/doctor-access`, {
+        method: "POST",
+        headers: { apikey: ANON_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ doctor_id: doctor.id, email: doctorEmail })
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) throw new Error(result.error || "Doctor Login যুক্ত করা যায়নি");
+      setDoctorEmailDrafts(old => ({ ...old, [doctor.id]: "" }));
+      setDoctorInviteToast({
+        doctorId: doctor.id,
+        title: result.invited ? "Doctor invitation sent" : "Doctor login account linked",
+        detail: result.invited
+          ? `Invitation request accepted for ${doctorEmail}. Email delivery may take a few minutes.`
+          : `${doctorEmail} is linked to ${doctor.doctor_name || "this doctor"}.`,
+        email: doctorEmail,
+        invited: Boolean(result.invited)
+      });
+      await loadDashboard();
+    } catch (err) { message("Invitation failed: " + err.message); }
+  };
 
   const updateAppointment = async (id, status) => {
     try {
@@ -603,6 +721,67 @@ function App() {
 
   const activeDoctors = catalog.doctors.filter(d => d.available !== false);
   const activeServices = catalog.services.filter(s => s.is_active !== false);
+  const selectedDayOfWeek = form.date ? new Date(form.date + "T00:00:00Z").getUTCDay() : -1;
+  const selectedSchedule = catalog.schedules.find(s => s.doctor_id === form.doctor_id && s.day_of_week === selectedDayOfWeek && s.is_open);
+  const selectedDateClosed = catalog.closed_dates.some(row => row.doctor_id === form.doctor_id && row.closed_date === form.date);
+  const availableSlots = (() => {
+    if (!selectedSchedule || selectedDateClosed) return [];
+    const toMinutes = value => { const parts = String(value).slice(0, 5).split(":").map(Number); return parts[0] * 60 + parts[1]; };
+    const start = toMinutes(selectedSchedule.start_time);
+    const end = toMinutes(selectedSchedule.end_time);
+    const interval = Number(selectedSchedule.slot_duration_minutes);
+    if (!interval || interval < 1 || end <= start) return [];
+    const booked = new Set(catalog.booked_slots.filter(row => row.doctor_id === form.doctor_id).map(row => String(row.appointment_time).slice(0, 5)));
+    const slots = [];
+    for (let minute = start; minute < end; minute += interval) {
+      const time = String(Math.floor(minute / 60)).padStart(2, "0") + ":" + String(minute % 60).padStart(2, "0");
+      const isPastToday = form.date === today() && time <= dhakaTimeNow();
+      if (!booked.has(time) && !isPastToday) slots.push(time);
+    }
+    return slots;
+  })();
+  const scheduleDays = ["রবিবার", "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার"];
+  const scheduleKey = (doctorId, day) => doctorId + "_" + day;
+  const currentScheduleDraft = (doctorId, day) => {
+    const existing = data.schedules.find(row => row.doctor_id === doctorId && row.day_of_week === day);
+    return scheduleDrafts[scheduleKey(doctorId, day)] || {
+      is_open: existing?.is_open ?? false,
+      start_time: String(existing?.start_time || "09:00").slice(0, 5),
+      end_time: String(existing?.end_time || "14:00").slice(0, 5),
+      slot_duration_minutes: existing?.slot_duration_minutes ?? 15
+    };
+  };
+  const changeScheduleDraft = (doctorId, day, patch) => {
+    setScheduleDrafts(old => ({ ...old, [scheduleKey(doctorId, day)]: { ...currentScheduleDraft(doctorId, day), ...patch } }));
+  };
+  const saveDoctorDaySchedule = async (doctor, day) => {
+    const draft = currentScheduleDraft(doctor.id, day);
+    if (draft.is_open && (!draft.start_time || !draft.end_time || draft.end_time <= draft.start_time || Number(draft.slot_duration_minutes) < 1)) {
+      message("চেম্বারের সময় ও প্রতি রোগীর সময় সঠিকভাবে দিন"); return;
+    }
+    const existing = data.schedules.find(row => row.doctor_id === doctor.id && row.day_of_week === day);
+    const payload = { facility_id: activeFacilityId, doctor_id: doctor.id, day_of_week: day, is_open: draft.is_open,
+      start_time: draft.is_open ? draft.start_time : null, end_time: draft.is_open ? draft.end_time : null,
+      slot_duration_minutes: Number(draft.slot_duration_minutes), updated_by: session.user.id };
+    try {
+      if (existing) await api("doctor_weekly_schedules?id=eq." + existing.id, session.access_token, { method: "PATCH", body: JSON.stringify(payload) });
+      else await api("doctor_weekly_schedules", session.access_token, { method: "POST", body: JSON.stringify(payload) });
+      if (page === "doctor") await loadDoctorDashboard(); else await loadDashboard();
+      message("ডাক্তারের সাপ্তাহিক শিডিউল সংরক্ষণ হয়েছে");
+    } catch (err) { message(err.message); }
+  };
+  const addDoctorClosedDate = async doctor => {
+    const closed_date = closedDateDrafts[doctor.id];
+    if (!closed_date) return message("বন্ধের তারিখ নির্বাচন করুন");
+    try {
+      await api("doctor_closed_dates", session.access_token, { method: "POST", body: JSON.stringify({ facility_id: activeFacilityId, doctor_id: doctor.id, closed_date, created_by: session.user.id }) });
+      await loadDashboard(); message("ডাক্তারের চেম্বার বন্ধের তারিখ যোগ হয়েছে");
+    } catch (err) { message(err.message); }
+  };
+  const removeDoctorClosedDate = async row => {
+    try { await api("doctor_closed_dates?id=eq." + row.id + "&facility_id=eq." + activeFacilityId, session.access_token, { method: "DELETE" }); await loadDashboard(); message("বন্ধের তারিখ সরানো হয়েছে"); }
+    catch (err) { message(err.message); }
+  };
 
   const doctorName = (id) =>
     data.doctors.find(d => d.id === id)?.doctor_name || "ডাক্তার";
@@ -628,8 +807,8 @@ function App() {
           <div>
             <button style={css.button} onClick={() => setPage("booking")}>Patient Booking</button>
             <button style={css.button} onClick={() => setPage("register")}>Facility Registration</button>
-            <button style={css.button} onClick={() => setPage(session ? (isPlatformOwner ? "platform" : "admin") : "login")}>
-              {session ? (isPlatformOwner ? "Platform Owner" : "Dashboard") : "Admin Login"}
+            <button style={css.button} onClick={() => setPage(session ? (doctorProfile ? "doctor" : (isPlatformOwner ? "platform" : "admin")) : "login")}>
+              {session ? (doctorProfile ? "Doctor Dashboard" : (isPlatformOwner ? "Platform Owner" : "Dashboard")) : "Admin Login"}
             </button>
           </div>
         </header>
@@ -720,7 +899,7 @@ function App() {
 
               <label style={css.field}>ডাক্তার নির্বাচন করুন</label>
               <select style={css.input} required value={form.doctor_id}
-                onChange={e => setForm({ ...form, doctor_id: e.target.value })}>
+                onChange={e => setForm({ ...form, doctor_id: e.target.value, time: "" })}>
                 <option value="">ডাক্তার নির্বাচন করুন</option>
                 {activeDoctors.map(d => (
                   <option key={d.id} value={d.id}>
@@ -732,7 +911,21 @@ function App() {
               <label style={css.field}>অ্যাপয়েন্টমেন্টের তারিখ</label>
               <input style={css.input} type="date" required min={today()}
                 value={form.date}
-                onChange={e => setForm({ ...form, date: e.target.value })} />
+                onChange={e => setForm({ ...form, date: e.target.value, time: "" })} />
+
+              <label style={css.field}>অ্যাপয়েন্টমেন্টের সময়</label>
+              <select style={css.input} required value={form.time} onChange={e => setForm({ ...form, time: e.target.value })} disabled={!form.doctor_id || !form.date || selectedDateClosed || !selectedSchedule}>
+                <option value="">সময় নির্বাচন করুন</option>
+                {availableSlots.map(slot => <option key={slot} value={slot}>{slot}</option>)}
+              </select>
+              {form.doctor_id && selectedDateClosed && <p role="status" style={{ ...css.muted, color: "#C84630" }}>এই তারিখে Facility Owner ডাক্তারের চেম্বার বন্ধ রেখেছেন। অন্য তারিখ নির্বাচন করুন।</p>}
+              {form.doctor_id && !selectedDateClosed && !selectedSchedule && (
+                <div role="status" style={{ background: "#fff3e8", border: "1px solid #e8c7a9", borderRadius: 9, padding: 12, margin: "-5px 0 14px", color: "#8b432e", fontSize: 13 }}>
+                  <strong>এই দিনের সময় এখনো সেট করা হয়নি।</strong>
+                  <div style={{ marginTop: 5 }}>Facility Admin: Dashboard → Doctor Schedule-এ গিয়ে {scheduleDays[selectedDayOfWeek]} দিনটি “খোলা” করে চেম্বারের শুরু/শেষ সময় ও প্রতি রোগীর সময় লিখে Save করুন। ডাক্তার Login করেও নিজের শিডিউল সেট করতে পারবেন। তারপর রোগী এখানে সময় দেখতে পাবেন।</div>
+                </div>
+              )}
+              {form.doctor_id && selectedSchedule && !selectedDateClosed && availableSlots.length === 0 && <p role="status" style={{ ...css.muted, color: "#C84630" }}>এই তারিখে আর কোনো সময় খালি নেই। অন্য তারিখ নির্বাচন করুন।</p>}
 
               <button style={{ ...css.button, width: "100%", padding: 15 }} disabled={busy || !activeFacilityId || publicFacilities.length === 0}>
                 {busy ? "Booking হচ্ছে..." : "Confirm Appointment"}
@@ -817,6 +1010,45 @@ function App() {
           </section>
         )}
 
+        {page === "doctor-pending" && doctorProfile && (
+          <section style={css.card}>
+            <h2 style={css.title}>Doctor Approval Pending</h2>
+            <strong>{doctorProfile.doctor_name}</strong>
+            <p>আপনার Login Account যুক্ত হয়েছে। Facility Owner/Admin অনুমোদন না দেওয়া পর্যন্ত Doctor Dashboard, Schedule ও Patient Information ব্যবহার করা যাবে না।</p>
+            <div style={{ ...css.muted, fontWeight: 700 }}>Status: {doctorProfile.doctor_access_status === "suspended" ? "Suspended" : "Pending Approval"}</div>
+            <button style={css.red} onClick={logout}>Logout</button>
+          </section>
+        )}
+
+        {page === "doctor" && doctorProfile && (
+          <section style={css.card}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+              <div><h2 style={css.title}>Doctor Dashboard</h2><strong>{doctorProfile.doctor_name}</strong><div style={css.muted}>{doctorProfile.specialty || "Doctor"}</div></div>
+              <button style={css.red} onClick={logout}>Logout</button>
+            </div>
+            <h3>আমার সাপ্তাহিক চেম্বার শিডিউল</h3>
+            <p style={css.muted}>আপনার নিয়মিত কর্মদিবস, চেম্বারের সময় এবং প্রতি রোগীর সময় নির্ধারণ করুন।</p>
+            {scheduleDays.map((dayName, day) => {
+              const draft = currentScheduleDraft(doctorProfile.id, day);
+              return <div key={day} style={{ display: "grid", gridTemplateColumns: "minmax(70px,1fr) auto minmax(90px,1fr) minmax(90px,1fr) minmax(70px,1fr) auto", gap: 7, alignItems: "center", padding: "9px 0", borderBottom: "1px solid #eee" }}>
+                <strong style={{ fontSize: 13 }}>{dayName}</strong>
+                <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}><input type="checkbox" checked={draft.is_open} onChange={e => changeScheduleDraft(doctorProfile.id, day, { is_open: e.target.checked })} /> খোলা</label>
+                <input type="time" aria-label={dayName + " শুরু"} style={{ ...css.input, margin: 0, padding: 7 }} value={draft.start_time} disabled={!draft.is_open} onChange={e => changeScheduleDraft(doctorProfile.id, day, { start_time: e.target.value })} />
+                <input type="time" aria-label={dayName + " শেষ"} style={{ ...css.input, margin: 0, padding: 7 }} value={draft.end_time} disabled={!draft.is_open} onChange={e => changeScheduleDraft(doctorProfile.id, day, { end_time: e.target.value })} />
+                <input type="number" min="1" aria-label="প্রতি রোগীর মিনিট" style={{ ...css.input, margin: 0, padding: 7 }} value={draft.slot_duration_minutes} onChange={e => changeScheduleDraft(doctorProfile.id, day, { slot_duration_minutes: e.target.value })} />
+                <button type="button" style={{ ...css.button, margin: 0, padding: "8px 10px" }} onClick={() => saveDoctorDaySchedule(doctorProfile, day)}>Save</button>
+              </div>;
+            })}
+            <h3 style={{ marginTop: 24 }}>আমার Appointment</h3>
+            {data.appointments.map(appointment => (
+              <div key={appointment.id} style={{ borderTop: "1px solid #eee", padding: "12px 0", display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+                <div><strong>{patientName(appointment.patient_id)}</strong><div style={css.muted}>{data.patients.find(p => p.id === appointment.patient_id)?.phone || ""} · {appointment.service_name}</div><div style={css.muted}>{appointment.appointment_date} {appointment.appointment_time ? String(appointment.appointment_time).slice(0, 5) : ""} · Token {appointmentToken(appointment.id)}</div></div>
+                {appointment.status === "completed" ? <span className="status-pill good">Completed</span> : appointment.status === "cancelled" ? <span className="status-pill off">Cancelled</span> : <button type="button" style={css.button} onClick={() => completeDoctorAppointment(appointment.id)}>রোগী দেখা সম্পন্ন</button>}
+              </div>
+            ))}
+            {data.appointments.length === 0 && <p style={css.muted}>এখনো কোনো Appointment নেই।</p>}
+          </section>
+        )}
         {page === "admin" && session && (
           <section>
             <div style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
@@ -826,7 +1058,7 @@ function App() {
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                 {facilities.filter(f => f.is_approved).length > 1 && (
-                  <select aria-label="Facility নির্বাচন" style={{ ...css.input, width: "auto", minWidth: 180, margin: 4 }} value={activeFacilityId} onChange={e => { setData({ appointments: [], doctors: [], services: [], tokens: [], patients: [] }); setActiveFacilityId(e.target.value); }}>
+                  <select aria-label="Facility নির্বাচন" style={{ ...css.input, width: "auto", minWidth: 180, margin: 4 }} value={activeFacilityId} onChange={e => { setData({ appointments: [], doctors: [], services: [], tokens: [], patients: [], schedules: [], closed_dates: [] }); setActiveFacilityId(e.target.value); }}>
                     {facilities.filter(f => f.is_approved).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
                   </select>
                 )}
@@ -849,6 +1081,7 @@ function App() {
                 ["queue", "Token Queue"],
                 ["appointments", "Appointments"],
                 ["doctors", "Doctors"],
+                ["schedule", "Doctor Schedule"],
                 ["services", "Services"]
               ].map(([value, label]) => (
                 <button key={value}
@@ -914,7 +1147,7 @@ function App() {
                 <div style={{ overflowX: "auto" }}>
                   <table style={css.table}>
                     <thead><tr>
-                      {["Patient", "Phone", "Service", "Doctor", "Date", "Token", "Status"].map(x =>
+                      {["Patient", "Phone", "Service", "Doctor", "Date", "Time", "Token", "Status"].map(x =>
                         <th key={x} style={css.cell}>{x}</th>
                       )}
                     </tr></thead>
@@ -926,6 +1159,7 @@ function App() {
                           <td style={css.cell}>{a.service_name}</td>
                           <td style={css.cell}>{doctorName(a.doctor_id)}</td>
                           <td style={css.cell}>{a.appointment_date}</td>
+                          <td style={css.cell}>{a.appointment_time ? String(a.appointment_time).slice(0, 5) : "—"}</td>
                           <td style={css.cell}>{appointmentToken(a.id)}</td>
                           <td style={css.cell}>
                             <select style={{ padding: 7, borderRadius: 6 }}
@@ -965,19 +1199,60 @@ function App() {
                 <hr style={{ border: 0, borderTop: "1px solid #eee", margin: "20px 0" }} />
                 {data.doctors.map(d => (
                   <div key={d.id} style={{ padding: 12, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                    <div><strong>{d.doctor_name}</strong><div style={css.muted}>{d.specialty}</div></div>
+                    <div><strong>{d.doctor_name}</strong><div style={css.muted}>{d.specialty}</div><div style={{ ...css.muted, color: d.doctor_access_status === "approved" ? "#166534" : d.doctor_access_status === "suspended" ? "#C84630" : "#9A6700", fontWeight: 700 }}>Doctor Access: {d.doctor_access_status === "approved" ? "Approved" : d.doctor_access_status === "suspended" ? "Suspended" : "Pending Approval"}</div></div>
                     <div>
-                      <button style={css.button} onClick={() => editDoctor(d)}>Edit</button>
+                      <button style={css.button} onClick={() => setDoctorAuthorization(d, d.doctor_access_status === "approved" ? "suspended" : "approved")}>{d.doctor_access_status === "approved" ? "Suspend Access" : "Approve Doctor"}</button>
+                       <button style={css.button} onClick={() => editDoctor(d)}>Edit</button>
                       <button style={d.available ? css.button : css.red} onClick={() => toggleDoctor(d)}>
                         {d.available ? "Available" : "Unavailable"}
                       </button>
                       <button style={css.red} onClick={() => deleteDoctor(d)}>Delete</button>
+                    </div>
+                    <div style={{ flexBasis: "100%", display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+                      <input type="email" placeholder="ডাক্তারের Login Email" style={{ ...css.input, flex: 1, minWidth: 180, margin: 0 }} value={doctorEmailDrafts[d.id] || ""} onChange={e => setDoctorEmailDrafts(old => ({ ...old, [d.id]: e.target.value }))} />
+                      <button type="button" style={css.button} onClick={() => linkDoctorAccount(d)}>{d.auth_user_id ? "Login Account Update" : "Doctor Login Invite"}</button>
+                      {doctorInviteToast?.doctorId === d.id && (
+                        <div role="status" aria-live="polite" style={{ flexBasis: "100%", display: "flex", alignItems: "center", gap: 10, background: "#166534", color: "#FFFFFF", border: "2px solid #14532D", borderRadius: 10, padding: "12px 14px", fontSize: 14, lineHeight: 1.5, fontWeight: 700, marginTop: 8, boxShadow: "0 4px 12px rgba(20,83,45,0.22)" }}>
+                          <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, width: 26, height: 26, borderRadius: "50%", background: "#FFFFFF", color: "#166534", fontSize: 18, fontWeight: 900 }}>✓</span>
+                          <span>{doctorInviteToast.invited ? "Invitation sent" : "Login account linked"} — {doctorInviteToast.email}. {doctorInviteToast.invited ? "Check Inbox / Spam." : "Ready to login."}</span>
+                          <button type="button" aria-label="Close invitation status" onClick={() => setDoctorInviteToast(null)} style={{ marginLeft: "auto", border: 0, background: "transparent", color: "#FFFFFF", fontSize: 22, lineHeight: 1, padding: "0 3px", cursor: "pointer", fontWeight: 700 }}>×</button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
             )}
 
+            {tab === "schedule" && (
+              <div style={css.card}>
+                <h2 style={css.title}>Doctor Duty & Appointment Schedule</h2>
+                <p style={css.muted}>ডাক্তার কর্মদিবস ও চেম্বারের সময় নির্ধারণ করবেন। Facility Owner যেকোনো দিন বন্ধ ঘোষণা করতে পারবেন।</p>
+                {data.doctors.map(doctor => (
+                  <section key={doctor.id} style={{ border: "1px solid #e5e1d7", borderRadius: 12, padding: 14, marginBottom: 16 }}>
+                    <h3 style={{ marginTop: 0 }}>{doctor.doctor_name}</h3>
+                    {scheduleDays.map((dayName, day) => {
+                      const draft = currentScheduleDraft(doctor.id, day);
+                      return (
+                        <div key={day} style={{ display: "grid", gridTemplateColumns: "minmax(72px,1fr) repeat(3,minmax(70px,1fr)) auto", gap: 7, alignItems: "center", padding: "9px 0", borderBottom: "1px solid #eee" }}>
+                          <strong style={{ fontSize: 13 }}>{dayName}</strong>
+                          <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}><input type="checkbox" checked={draft.is_open} onChange={e => changeScheduleDraft(doctor.id, day, { is_open: e.target.checked })} /> খোলা</label>
+                          <input aria-label={dayName + " শুরু"} type="time" style={{ ...css.input, margin: 0, padding: 7, fontSize: 12 }} value={draft.start_time} disabled={!draft.is_open} onChange={e => changeScheduleDraft(doctor.id, day, { start_time: e.target.value })} />
+                          <input aria-label={dayName + " শেষ"} type="time" style={{ ...css.input, margin: 0, padding: 7, fontSize: 12 }} value={draft.end_time} disabled={!draft.is_open} onChange={e => changeScheduleDraft(doctor.id, day, { end_time: e.target.value })} />
+                          <div style={{ display: "flex", gap: 5, alignItems: "center" }}><input aria-label="প্রতি রোগীর মিনিট" type="number" min="1" style={{ ...css.input, width: 66, margin: 0, padding: 7 }} value={draft.slot_duration_minutes} onChange={e => changeScheduleDraft(doctor.id, day, { slot_duration_minutes: e.target.value })} /><button type="button" style={{ ...css.button, margin: 0, padding: "8px 10px" }} onClick={() => saveDoctorDaySchedule(doctor, day)}>Save</button></div>
+                        </div>
+                      );
+                    })}
+                    <div style={{ marginTop: 14, paddingTop: 10, borderTop: "1px solid #eee" }}>
+                      <strong>নির্দিষ্ট তারিখে চেম্বার বন্ধ</strong>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}><input type="date" min={today()} style={{ ...css.input, flex: 1, minWidth: 150, margin: 0 }} value={closedDateDrafts[doctor.id] || ""} onChange={e => setClosedDateDrafts(old => ({ ...old, [doctor.id]: e.target.value }))} /><button type="button" style={css.red} onClick={() => addDoctorClosedDate(doctor)}>বন্ধ দিন যোগ করুন</button></div>
+                      {data.closed_dates.filter(row => row.doctor_id === doctor.id).map(row => <div key={row.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "7px 0" }}><span>{row.closed_date}</span><button type="button" style={{ ...css.red, padding: "6px 10px" }} onClick={() => removeDoctorClosedDate(row)}>Remove</button></div>)}
+                    </div>
+                  </section>
+                ))}
+                {data.doctors.length === 0 && <p>আগে Doctor যোগ করুন।</p>}
+              </div>
+            )}
             {tab === "services" && (
               <div style={css.card}>
                 <h2 style={css.title}>Service Management</h2>
