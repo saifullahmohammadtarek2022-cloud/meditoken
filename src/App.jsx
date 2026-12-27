@@ -99,6 +99,7 @@ function App() {
   });
   const [bookingResult, setBookingResult] = useState(null);
   const [bookingSuccessToast, setBookingSuccessToast] = useState(false);
+  const [doctorInviteToast, setDoctorInviteToast] = useState(null);
   const [phoneTouched, setPhoneTouched] = useState(false);
   const phoneIsValid = /^01[3-9]\d{8}$/.test(form.phone.trim());
   const phoneError = phoneTouched && !phoneIsValid
@@ -168,6 +169,12 @@ function App() {
     const timer = window.setTimeout(() => setBookingSuccessToast(false), 3800);
     return () => window.clearTimeout(timer);
   }, [bookingSuccessToast]);
+
+  useEffect(() => {
+    if (!doctorInviteToast) return;
+    const timer = window.setTimeout(() => setDoctorInviteToast(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [doctorInviteToast]);
   useEffect(() => { if (activeFacilityId) loadCatalog(); }, [loadCatalog, activeFacilityId]);
 
   const submitBooking = async (e) => {
@@ -494,8 +501,16 @@ function App() {
       const result = await res.json();
       if (!res.ok || !result.success) throw new Error(result.error || "Doctor Login যুক্ত করা যায়নি");
       setDoctorEmailDrafts(old => ({ ...old, [doctor.id]: "" }));
-      await loadDashboard(); message(result.message || "Doctor Login যুক্ত হয়েছে");
-    } catch (err) { message(err.message); }
+      setDoctorInviteToast({
+        title: result.invited ? "Doctor invitation sent" : "Doctor login account linked",
+        detail: result.invited
+          ? `Invitation request accepted for ${doctorEmail}. Email delivery may take a few minutes.`
+          : `${doctorEmail} is linked to ${doctor.doctor_name || "this doctor"}.`,
+        email: doctorEmail,
+        invited: Boolean(result.invited)
+      });
+      await loadDashboard();
+    } catch (err) { message("Invitation failed: " + err.message); }
   };
 
   const updateAppointment = async (id, status) => {
@@ -777,6 +792,18 @@ function App() {
             </button>
           </div>
         </header>
+
+        {doctorInviteToast && (
+          <div className="booking-success-toast doctor-invite-toast" role="status" aria-live="polite">
+            <span className="booking-success-toast-icon">✓</span>
+            <span>
+              <strong>{doctorInviteToast.title}</strong>
+              <small>{doctorInviteToast.detail}</small>
+              {doctorInviteToast.invited && <small>Check Inbox, Spam, and Promotions for the invitation link.</small>}
+            </span>
+            <button type="button" aria-label="Close notification" onClick={() => setDoctorInviteToast(null)}>×</button>
+          </div>
+        )}
 
         {bookingSuccessToast && page === "booking" && (
           <div className="booking-success-toast" role="status" aria-live="polite">
