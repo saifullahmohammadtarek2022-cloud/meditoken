@@ -1182,10 +1182,10 @@ function App() {
                       <input type="email" placeholder="ডাক্তারের Login Email" style={{ ...css.input, flex: 1, minWidth: 180, margin: 0 }} value={doctorEmailDrafts[d.id] || ""} onChange={e => setDoctorEmailDrafts(old => ({ ...old, [d.id]: e.target.value }))} />
                       <button type="button" style={css.button} onClick={() => linkDoctorAccount(d)}>{d.auth_user_id ? "Login Account Update" : "Doctor Login Invite"}</button>
                       {doctorInviteToast?.doctorId === d.id && (
-                        <div role="status" aria-live="polite" style={{ flexBasis: "100%", display: "flex", alignItems: "center", gap: 6, background: "#91BE9A", color: "#FFFFFF", borderRadius: 7, padding: "6px 9px", fontSize: 11, lineHeight: 1.35, fontWeight: 600, marginTop: 2 }}>
-                          <span aria-hidden="true">✓</span>
+                        <div role="status" aria-live="polite" style={{ flexBasis: "100%", display: "flex", alignItems: "center", gap: 10, background: "#166534", color: "#FFFFFF", border: "2px solid #14532D", borderRadius: 10, padding: "12px 14px", fontSize: 14, lineHeight: 1.5, fontWeight: 700, marginTop: 8, boxShadow: "0 4px 12px rgba(20,83,45,0.22)" }}>
+                          <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, width: 26, height: 26, borderRadius: "50%", background: "#FFFFFF", color: "#166534", fontSize: 18, fontWeight: 900 }}>✓</span>
                           <span>{doctorInviteToast.invited ? "Invitation sent" : "Login account linked"} — {doctorInviteToast.email}. {doctorInviteToast.invited ? "Check Inbox / Spam." : "Ready to login."}</span>
-                          <button type="button" aria-label="Close invitation status" onClick={() => setDoctorInviteToast(null)} style={{ marginLeft: "auto", border: 0, background: "transparent", color: "#FFFFFF", fontSize: 16, lineHeight: 1, padding: "0 2px", cursor: "pointer" }}>×</button>
+                          <button type="button" aria-label="Close invitation status" onClick={() => setDoctorInviteToast(null)} style={{ marginLeft: "auto", border: 0, background: "transparent", color: "#FFFFFF", fontSize: 22, lineHeight: 1, padding: "0 3px", cursor: "pointer", fontWeight: 700 }}>×</button>
                         </div>
                       )}
                     </div>
