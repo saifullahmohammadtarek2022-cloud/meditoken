@@ -146,7 +146,8 @@ drop policy if exists "doctor schedule select own or facility" on public.doctor_
 create policy "doctor schedule select own or facility"
 on public.doctor_weekly_schedules for select to authenticated
 using (
-  exists (
+  not public.is_platform_owner()
+  and exists (
     select 1
     from public.doctors d
     join public.facilities f on f.id = d.facility_id
@@ -163,7 +164,8 @@ drop policy if exists "doctor schedule insert own or facility" on public.doctor_
 create policy "doctor schedule insert own or facility"
 on public.doctor_weekly_schedules for insert to authenticated
 with check (
-  exists (
+  not public.is_platform_owner()
+  and exists (
     select 1
     from public.doctors d
     join public.facilities f on f.id = d.facility_id
@@ -180,7 +182,8 @@ drop policy if exists "doctor schedule update own or facility" on public.doctor_
 create policy "doctor schedule update own or facility"
 on public.doctor_weekly_schedules for update to authenticated
 using (
-  exists (
+  not public.is_platform_owner()
+  and exists (
     select 1
     from public.doctors d
     join public.facilities f on f.id = d.facility_id
@@ -193,7 +196,8 @@ using (
   )
 )
 with check (
-  exists (
+  not public.is_platform_owner()
+  and exists (
     select 1
     from public.doctors d
     join public.facilities f on f.id = d.facility_id
@@ -210,7 +214,8 @@ drop policy if exists "doctor schedule delete own or facility" on public.doctor_
 create policy "doctor schedule delete own or facility"
 on public.doctor_weekly_schedules for delete to authenticated
 using (
-  exists (
+  not public.is_platform_owner()
+  and exists (
     select 1
     from public.doctors d
     join public.facilities f on f.id = d.facility_id
@@ -229,7 +234,8 @@ drop policy if exists "doctor closed dates select facility" on public.doctor_clo
 create policy "doctor closed dates select facility"
 on public.doctor_closed_dates for select to authenticated
 using (
-  exists (
+  not public.is_platform_owner()
+  and exists (
     select 1 from public.facilities f
     where f.id = doctor_closed_dates.facility_id
       and f.owner_id = (select auth.uid())
@@ -241,7 +247,8 @@ drop policy if exists "doctor closed dates insert facility" on public.doctor_clo
 create policy "doctor closed dates insert facility"
 on public.doctor_closed_dates for insert to authenticated
 with check (
-  exists (
+  not public.is_platform_owner()
+  and exists (
     select 1 from public.facilities f
     where f.id = doctor_closed_dates.facility_id
       and f.owner_id = (select auth.uid())
@@ -252,7 +259,8 @@ drop policy if exists "doctor closed dates delete facility" on public.doctor_clo
 create policy "doctor closed dates delete facility"
 on public.doctor_closed_dates for delete to authenticated
 using (
-  exists (
+  not public.is_platform_owner()
+  and exists (
     select 1 from public.facilities f
     where f.id = doctor_closed_dates.facility_id
       and f.owner_id = (select auth.uid())
