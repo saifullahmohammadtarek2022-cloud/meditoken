@@ -12,11 +12,51 @@ create policy "platform owner read facilities"
 on public.facilities for select to authenticated
 using (public.is_platform_owner());
 
+-- Explicitly prevent a Platform Owner who also owns a facility from using
+-- the facility-owner policies to regain write access.
+drop policy if exists "facility owner insert pending" on public.facilities;
+create policy "facility owner insert pending"
+on public.facilities for insert to authenticated
+with check (
+  not public.is_platform_owner()
+  and owner_id = auth.uid()
+  and is_approved = false
+  and is_published = false
+);
+
+drop policy if exists "facility owner update own" on public.facilities;
+create policy "facility owner update own"
+on public.facilities for update to authenticated
+using (not public.is_platform_owner() and owner_id = auth.uid())
+with check (not public.is_platform_owner() and owner_id = auth.uid());
+
 -- Platform Owner may inspect doctor records/statuses, but cannot manage them.
 drop policy if exists "platform owner doctors" on public.doctors;
 create policy "platform owner read doctors"
 on public.doctors for select to authenticated
 using (public.is_platform_owner());
+
+drop policy if exists "facility owner doctors" on public.doctors;
+create policy "facility owner doctors"
+on public.doctors for all to authenticated
+using (
+  not public.is_platform_owner()
+  and exists (
+    select 1 from public.facilities f
+    where f.id = doctors.facility_id
+      and f.owner_id = auth.uid()
+      and f.is_approved = true
+  )
+)
+with check (
+  not public.is_platform_owner()
+  and exists (
+    select 1 from public.facilities f
+    where f.id = doctors.facility_id
+      and f.owner_id = auth.uid()
+      and f.is_approved = true
+  )
+);
 
 -- Platform Owner must not access or mutate patient/appointment/token/service/report
 -- records through broad RLS policies. Facility owners retain their own policies;
@@ -26,6 +66,79 @@ drop policy if exists "platform owner patients" on public.patients;
 drop policy if exists "platform owner tokens" on public.tokens;
 drop policy if exists "platform owner services" on public.services;
 drop policy if exists "platform owner reports" on public.pathology_reports;
+
+-- Remove any facility-owner write/read route for an account that is also
+-- registered as Platform Owner. The normal facility owner remains scoped to
+-- their own approved facility.
+drop policy if exists "facility owner appointments" on public.appointments;
+create policy "facility owner appointments"
+on public.appointments for all to authenticated
+using (
+  not public.is_platform_owner()
+  and exists (select 1 from public.facilities f
+    where f.id = appointments.facility_id and f.owner_id = auth.uid() and f.is_approved = true)
+)
+with check (
+  not public.is_platform_owner()
+  and exists (select 1 from public.facilities f
+    where f.id = appointments.facility_id and f.owner_id = auth.uid() and f.is_approved = true)
+);
+
+drop policy if exists "facility owner patients" on public.patients;
+create policy "facility owner patients"
+on public.patients for all to authenticated
+using (
+  not public.is_platform_owner()
+  and exists (select 1 from public.facilities f
+    where f.id = patients.facility_id and f.owner_id = auth.uid() and f.is_approved = true)
+)
+with check (
+  not public.is_platform_owner()
+  and exists (select 1 from public.facilities f
+    where f.id = patients.facility_id and f.owner_id = auth.uid() and f.is_approved = true)
+);
+
+drop policy if exists "facility owner tokens" on public.tokens;
+create policy "facility owner tokens"
+on public.tokens for all to authenticated
+using (
+  not public.is_platform_owner()
+  and exists (select 1 from public.facilities f
+    where f.id = tokens.facility_id and f.owner_id = auth.uid() and f.is_approved = true)
+)
+with check (
+  not public.is_platform_owner()
+  and exists (select 1 from public.facilities f
+    where f.id = tokens.facility_id and f.owner_id = auth.uid() and f.is_approved = true)
+);
+
+drop policy if exists "facility owner services" on public.services;
+create policy "facility owner services"
+on public.services for all to authenticated
+using (
+  not public.is_platform_owner()
+  and exists (select 1 from public.facilities f
+    where f.id = services.facility_id and f.owner_id = auth.uid() and f.is_approved = true)
+)
+with check (
+  not public.is_platform_owner()
+  and exists (select 1 from public.facilities f
+    where f.id = services.facility_id and f.owner_id = auth.uid() and f.is_approved = true)
+);
+
+drop policy if exists "facility owner reports" on public.pathology_reports;
+create policy "facility owner reports"
+on public.pathology_reports for all to authenticated
+using (
+  not public.is_platform_owner()
+  and exists (select 1 from public.facilities f
+    where f.id = pathology_reports.facility_id and f.owner_id = auth.uid() and f.is_approved = true)
+)
+with check (
+  not public.is_platform_owner()
+  and exists (select 1 from public.facilities f
+    where f.id = pathology_reports.facility_id and f.owner_id = auth.uid() and f.is_approved = true)
+);
 
 -- Weekly schedules: remove Platform Owner's SELECT/INSERT/UPDATE/DELETE bypass.
 -- Facility owner and approved linked doctor rules remain in place.
@@ -41,7 +154,7 @@ using (
       and d.facility_id = doctor_weekly_schedules.facility_id
       and (
         (d.auth_user_id = (select auth.uid()) and d.doctor_access_status = 'approved')
-        or f.owner_id = (select auth.uid())
+        or (f.owner_id = (select auth.uid()) and not public.is_platform_owner())
       )
   )
 );
@@ -120,6 +233,7 @@ using (
     select 1 from public.facilities f
     where f.id = doctor_closed_dates.facility_id
       and f.owner_id = (select auth.uid())
+      and not public.is_platform_owner()
   )
 );
 
