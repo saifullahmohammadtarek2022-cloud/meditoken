@@ -1090,8 +1090,8 @@ function App() {
                 </div>
               </div>
             ))}
-            <h3 style={{ marginTop: 24 }}>Doctor Access Approval</h3>
-            <p style={css.muted}>Platform Owner হিসেবে সব প্রতিষ্ঠানের Doctor Approve বা Suspend করতে পারবেন। Facility Owner/Admin শুধু নিজের প্রতিষ্ঠানের Doctor নিয়ন্ত্রণ করবেন।</p>
+            <h3 style={{ marginTop: 24 }}>Doctor Information (View Only)</h3>
+            <p style={css.muted}>Platform Owner সব প্রতিষ্ঠানের Doctor-এর তথ্য ও Approval Status শুধু দেখতে পারবেন। Doctor Approve বা Suspend করবেন সংশ্লিষ্ট Facility Owner/Admin।</p>
             {platformDoctors.length === 0 && <p style={css.muted}>এখনো কোনো Doctor পাওয়া যায়নি।</p>}
             {platformDoctors.map(d => (
               <div key={d.id} style={{ padding: 12, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
