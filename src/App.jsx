@@ -91,6 +91,10 @@ function App() {
   });
   const [activeFacilityId, setActiveFacilityId] = useState("");
   const [facilities, setFacilities] = useState([]);
+  const [profileDraft, setProfileDraft] = useState({ name: "", owner_name: "", license_number: "" });
+  const [profileLogoFile, setProfileLogoFile] = useState(null);
+  const [profileRequest, setProfileRequest] = useState(null);
+  const [platformProfileRequests, setPlatformProfileRequests] = useState([]);
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
   const [platformDoctors, setPlatformDoctors] = useState([]);
   const [doctorProfile, setDoctorProfile] = useState(null);
@@ -334,7 +338,7 @@ function App() {
       }
       const facilityRows = await api(
         platformOwner
-          ? "facilities?select=id,name,owner_id,is_approved,is_published&order=created_at.asc"
+          ? "facilities?select=id,name,owner_id,owner_name,license_number,logo_path,is_approved,is_published&order=created_at.asc"
           : `facilities?owner_id=eq.${auth.user.id}&select=id,name,owner_id,is_approved,is_published&order=created_at.asc`,
         auth.access_token
       );
@@ -495,7 +499,7 @@ function App() {
         })
       });
       setRegistration({ name: "", facility_type: "clinic" });
-      const rows = await api(`facilities?owner_id=eq.${session.user.id}&select=id,name,owner_id,is_approved,is_published&order=created_at.asc`, session.access_token);
+      const rows = await api(`facilities?owner_id=eq.${session.user.id}&select=id,name,owner_id,owner_name,license_number,logo_path,is_approved,is_published&order=created_at.asc`, session.access_token);
       setFacilities(rows || []);
       setPage("pending");
       message("Registration জমা হয়েছে। Platform Owner-এর Approval অপেক্ষা করুন।");
@@ -511,13 +515,106 @@ function App() {
         body: JSON.stringify({ p_facility_id: facility.id })
       });
       if (approval?.success === false) throw new Error(approval.error || "Facility approval failed");
-      const rows = await api("facilities?select=id,name,owner_id,is_approved,is_published&order=created_at.asc", session.access_token);
+      const rows = await api("facilities?select=id,name,owner_id,owner_name,license_number,logo_path,is_approved,is_published&order=created_at.asc", session.access_token);
       setFacilities(rows || []);
       message("Facility Approved ও Published হয়েছে");
     } catch (err) {
       message("Approval হয়নি: " + err.message);
     }
   };
+
+  const currentFacility = facilities.find(f => f.id === activeFacilityId);
+  useEffect(() => {
+    if (currentFacility) {
+      setProfileDraft({ name: currentFacility.name || "", owner_name: currentFacility.owner_name || "", license_number: currentFacility.license_number || "" });
+    }
+  }, [activeFacilityId, currentFacility?.name, currentFacility?.owner_name, currentFacility?.license_number]);
+
+  const loadFacilityProfileRequest = useCallback(async () => {
+    if (!session?.access_token || !activeFacilityId || isPlatformOwner) return;
+    try {
+      const rows = await api(`facility_profile_change_requests?facility_id=eq.${activeFacilityId}&status=eq.pending&select=*&order=created_at.desc&limit=1`, session.access_token);
+      setProfileRequest(rows?.[0] || null);
+    } catch (err) { message("Profile আবেদন লোড হয়নি: " + err.message); }
+  }, [session, activeFacilityId, isPlatformOwner]);
+
+  useEffect(() => {
+    if (page === "admin" && !isPlatformOwner) loadFacilityProfileRequest();
+  }, [page, loadFacilityProfileRequest, isPlatformOwner]);
+
+  const submitFacilityProfileChange = async e => {
+    e.preventDefault();
+    if (!currentFacility || !session?.access_token) return;
+    if (profileRequest) return message("আগের আবেদনটি Platform Owner পর্যালোচনা না করা পর্যন্ত নতুন আবেদন করা যাবে না।");
+    setBusy(true);
+    let uploadedPath = null;
+    try {
+      if (profileLogoFile) {
+        if (!["image/png", "image/jpeg", "image/webp"].includes(profileLogoFile.type)) throw new Error("শুধু PNG, JPG বা WebP লোগো দিন।");
+        if (profileLogoFile.size > 2 * 1024 * 1024) throw new Error("লোগোর সাইজ সর্বোচ্চ 2 MB হতে পারবে।");
+        const ext = profileLogoFile.type === "image/png" ? "png" : profileLogoFile.type === "image/webp" ? "webp" : "jpg";
+        uploadedPath = `${activeFacilityId}/${Date.now()}.${ext}`;
+        const uploadRes = await fetch(`${SUPABASE_URL}/storage/v1/object/facility-logos/${uploadedPath}`, {
+          method: "POST",
+          headers: { apikey: ANON_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": profileLogoFile.type, "x-upsert": "false" },
+          body: profileLogoFile
+        });
+        const uploadData = await uploadRes.json().catch(() => ({}));
+        if (!uploadRes.ok) throw new Error(uploadData.message || "লোগো আপলোড করা যায়নি");
+      }
+      const result = await api("rpc/submit_facility_profile_change", session.access_token, {
+        method: "POST",
+        body: JSON.stringify({
+          p_facility_id: activeFacilityId,
+          p_name: profileDraft.name.trim(),
+          p_owner_name: profileDraft.owner_name.trim() || null,
+          p_license_number: profileDraft.license_number.trim() || null,
+          p_logo_path: uploadedPath || currentFacility.logo_path || null
+        })
+      });
+      if (result?.success === false) throw new Error(result.error || "আবেদন জমা হয়নি");
+      setProfileLogoFile(null);
+      await loadFacilityProfileRequest();
+      message("পরিবর্তনের আবেদন Platform Owner-এর কাছে পাঠানো হয়েছে। অনুমোদনের আগে পুরোনো তথ্যই কার্যকর থাকবে।");
+    } catch (err) { message("আবেদন জমা হয়নি: " + err.message); }
+    finally { setBusy(false); }
+  };
+
+  const loadPlatformProfileRequests = useCallback(async () => {
+    if (!session?.access_token || !isPlatformOwner) return;
+    try {
+      const rows = await api("facility_profile_change_requests?status=eq.pending&select=*&order=created_at.asc", session.access_token);
+      setPlatformProfileRequests(rows || []);
+    } catch (err) { message("Profile Approval Queue লোড হয়নি: " + err.message); }
+  }, [session, isPlatformOwner]);
+
+  useEffect(() => {
+    if (page === "platform" && isPlatformOwner) loadPlatformProfileRequests();
+  }, [page, isPlatformOwner, loadPlatformProfileRequests]);
+
+  const reviewFacilityProfileRequest = async (request, decision) => {
+    const note = decision === "rejected" ? (window.prompt("প্রত্যাখ্যানের কারণ লিখুন:") || "") : "";
+    if (decision === "rejected" && !note.trim()) return message("Reject করার কারণ লিখুন।");
+    setBusy(true);
+    try {
+      const result = await api("rpc/review_facility_profile_change", session.access_token, {
+        method: "POST",
+        body: JSON.stringify({ p_request_id: request.id, p_decision: decision, p_review_note: note })
+      });
+      if (result?.success === false) throw new Error(result.error || "Review সম্পন্ন হয়নি");
+      await Promise.all([loadPlatformProfileRequests(), loadPlatformFacilities()]);
+      message(decision === "approved" ? "প্রতিষ্ঠানের Profile পরিবর্তন অনুমোদিত হয়েছে।" : "আবেদন Reject করা হয়েছে।");
+    } catch (err) { message("Review হয়নি: " + err.message); }
+    finally { setBusy(false); }
+  };
+
+  const loadPlatformFacilities = useCallback(async () => {
+    if (!session?.access_token || !isPlatformOwner) return;
+    try {
+      const rows = await api("facilities?select=id,name,owner_id,owner_name,license_number,logo_path,is_approved,is_published&order=created_at.asc", session.access_token);
+      setFacilities(rows || []);
+    } catch (err) { message("Facility তথ্য লোড হয়নি: " + err.message); }
+  }, [session, isPlatformOwner]);
 
   const loadDashboard = useCallback(async () => {
     if (!session?.access_token) return;
