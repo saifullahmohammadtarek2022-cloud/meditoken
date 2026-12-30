@@ -51,11 +51,12 @@ async function api(path, token, options = {}) {
 function BrandLogo() {
   return (
     <div className="brand-logo">
-      <svg viewBox="0 0 64 64" role="img" aria-label="MediToken logo">
-        <rect x="2" y="2" width="60" height="60" rx="18" fill="#2F6F6D" />
-        <path d="M28 13h8v15h15v8H36v15h-8V36H13v-8h15z" fill="#F3E9D2" />
-        <path d="M43 8c8 3 13 9 14 17-5-5-10-7-17-7z" fill="#C84630" />
-        <circle cx="48" cy="13" r="4" fill="#C84630" />
+      <svg viewBox="0 0 80 80" role="img" aria-label="MediToken healthcare logo">
+        <rect x="3" y="3" width="74" height="74" rx="23" fill="#2F6F6D" />
+        <path d="M35 14h10v18h18v10H45v18H35V42H17V32h18z" fill="#F3E9D2" />
+        <path d="M53 8c10 4 16 12 17 23-6-6-13-9-22-9z" fill="#C84630" />
+        <circle cx="62" cy="14" r="5" fill="#C84630" />
+        <path d="M12 58c8-9 16-12 25-10" fill="none" stroke="#F3E9D2" strokeWidth="3" strokeLinecap="round" opacity=".9" />
       </svg>
       <div className="brand-logo-copy">
         <div className="brand-name"><span>Medi</span><span>Token</span></div>
