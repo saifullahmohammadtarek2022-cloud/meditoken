@@ -510,8 +510,8 @@ function App() {
   }, [session, activeFacilityId]);
 
   useEffect(() => {
-    if (session && page === "admin") loadDashboard();
-  }, [session, page, loadDashboard]);
+    if (session && page === "admin" && !isPlatformOwner && !doctorProfile) loadDashboard();
+  }, [session, page, isPlatformOwner, doctorProfile, loadDashboard]);
 
   const loadDoctorDashboard = useCallback(async () => {
     if (!session?.access_token || !doctorProfile?.id) return;
