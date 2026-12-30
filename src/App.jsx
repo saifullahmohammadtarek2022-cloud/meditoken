@@ -77,9 +77,27 @@ function BrandLogo() {
 }
 
 function App() {
+  const [loginEntryRole] = useState(() => {
+    const path = window.location.pathname.replace(/\/+$/, "") || "/";
+    if (path === "/owner") return "owner";
+    if (path === "/facility") return "facility";
+    if (path === "/doctor") return "doctor";
+    return "";
+  });
   const [page, setPage] = useState("booking");
+  const [roleReady, setRoleReady] = useState(() => {
+    try { return !JSON.parse(localStorage.getItem(SESSION_KEY) || "null")?.access_token; }
+    catch { return true; }
+  });
   const [activeFacilityId, setActiveFacilityId] = useState("");
   const [facilities, setFacilities] = useState([]);
+  const [profileDraft, setProfileDraft] = useState({ name: "", owner_name: "", license_number: "" });
+  const [profileLogoFile, setProfileLogoFile] = useState(null);
+  const [profileRequest, setProfileRequest] = useState(null);
+  const [facilityLogoUrl, setFacilityLogoUrl] = useState("");
+  const [platformProfileRequests, setPlatformProfileRequests] = useState([]);
+  const [platformLogoUrls, setPlatformLogoUrls] = useState({});
+  const [platformLogoErrors, setPlatformLogoErrors] = useState({});
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
   const [platformDoctors, setPlatformDoctors] = useState([]);
   const [doctorProfile, setDoctorProfile] = useState(null);
@@ -110,6 +128,8 @@ function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [authMode, setAuthMode] = useState("login");
+  const [recoveryToken, setRecoveryToken] = useState("");
+  const [newPassword, setNewPassword] = useState("");
 
   const [tab, setTab] = useState("queue");
   const [data, setData] = useState({
@@ -176,6 +196,20 @@ function App() {
     const timer = window.setTimeout(() => setDoctorInviteToast(null), 6000);
     return () => window.clearTimeout(timer);
   }, [doctorInviteToast]);
+  useEffect(() => {
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const token = hash.get("access_token");
+    if (hash.get("type") === "recovery" && token) {
+      setRecoveryToken(token);
+      setPage("reset-password");
+      setNotice("নতুন পাসওয়ার্ড সেট করুন।");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (loginEntryRole) setPage("login");
+  }, [loginEntryRole]);
+
   useEffect(() => { if (activeFacilityId) loadCatalog(); }, [loadCatalog, activeFacilityId]);
 
   const submitBooking = async (e) => {
@@ -225,6 +259,46 @@ function App() {
     }
   };
 
+  const requestPasswordReset = async () => {
+    if (!email.trim()) { message("আগে Doctor-এর Email লিখুন।"); return; }
+    setBusy(true);
+    setNotice("");
+    try {
+      const redirectTo = window.location.origin;
+      const response = await fetch(`${SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`, {
+        method: "POST",
+        headers: { apikey: ANON_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.msg || result.message || "Reset email পাঠানো যায়নি");
+      message("Password reset link পাঠানো হয়েছে। Email Inbox এবং Spam folder দেখুন।");
+    } catch (err) {
+      message("Reset link পাঠাতে সমস্যা হয়েছে: " + err.message);
+    } finally { setBusy(false); }
+  };
+
+  const saveNewPassword = async (e) => {
+    e.preventDefault();
+    if (newPassword.length < 8) { message("নতুন Password কমপক্ষে ৮ অক্ষরের হতে হবে।"); return; }
+    setBusy(true);
+    try {
+      const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+        method: "PUT",
+        headers: { apikey: ANON_KEY, Authorization: `Bearer ${recoveryToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ password: newPassword })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.msg || result.message || "Password update করা যায়নি");
+      setPassword(""); setNewPassword(""); setRecoveryToken("");
+      window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+      setPage("login"); setAuthMode("login");
+      message("নতুন Password সেট হয়েছে। এখন Doctor Email ও নতুন Password দিয়ে Login করুন।");
+    } catch (err) {
+      message("Password পরিবর্তন হয়নি: " + err.message);
+    } finally { setBusy(false); }
+  };
+
   const login = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -242,20 +316,33 @@ function App() {
 
       const linkedDoctors = await api("doctors?auth_user_id=eq." + auth.user.id + "&select=id,facility_id,doctor_name,specialty,doctor_access_status", auth.access_token);
       if (linkedDoctors?.length) {
+        if (loginEntryRole === "owner" || loginEntryRole === "facility") {
+          throw new Error("এই Account-টি Doctor Account। সঠিক Doctor Login লিংক ব্যবহার করুন।");
+        }
         const savedDoctor = { access_token: auth.access_token, refresh_token: auth.refresh_token, user: auth.user };
         setDoctorProfile(linkedDoctors[0]); setFacilities([]); setIsPlatformOwner(false);
         setActiveFacilityId(linkedDoctors[0].facility_id); localStorage.setItem(SESSION_KEY, JSON.stringify(savedDoctor));
         setSession(savedDoctor);
+        setRoleReady(true);
         if (linkedDoctors[0].doctor_access_status !== "approved") { setPage("doctor-pending"); message("Facility Admin-এর অনুমোদনের অপেক্ষায় আছে"); return; }
         setPage("doctor"); message("Doctor Login সফল হয়েছে"); return;
       }
       setDoctorProfile(null);
       const ownerCheck = await api("rpc/is_platform_owner", auth.access_token, { method: "POST", body: "{}" });
       const platformOwner = ownerCheck === true;
+      if (loginEntryRole === "owner" && !platformOwner) {
+        throw new Error("এই Account Platform Owner নয়। সঠিক Platform Owner Account দিয়ে Login করুন।");
+      }
+      if (loginEntryRole === "facility" && platformOwner) {
+        throw new Error("এটি Platform Owner Account। Facility Owner Login-এর জন্য Facility Owner-এর Account ব্যবহার করুন।");
+      }
+      if (loginEntryRole === "doctor") {
+        throw new Error("এই Email-এর সঙ্গে কোনো Doctor Profile যুক্ত নেই। Doctor Login-এর জন্য Facility Admin-এর যুক্ত করা Doctor Account ব্যবহার করুন।");
+      }
       const facilityRows = await api(
         platformOwner
-          ? "facilities?select=id,name,owner_id,is_approved,is_published&order=created_at.asc"
-          : `facilities?owner_id=eq.${auth.user.id}&select=id,name,owner_id,is_approved,is_published&order=created_at.asc`,
+          ? "facilities?select=id,name,owner_id,owner_name,license_number,logo_path,is_approved,is_published&order=created_at.asc"
+          : `facilities?owner_id=eq.${auth.user.id}&select=id,name,owner_id,owner_name,license_number,logo_path,is_approved,is_published&order=created_at.asc`,
         auth.access_token
       );
 
@@ -271,6 +358,7 @@ function App() {
       if (firstApprovedFacility) setActiveFacilityId(firstApprovedFacility.id);
       localStorage.setItem(SESSION_KEY, JSON.stringify(saved));
       setSession(saved);
+      setRoleReady(true);
       setPage(platformOwner ? "platform" : ((facilityRows || []).some(f => f.is_approved) ? "admin" : (facilityRows.length ? "pending" : "register")));
       message(platformOwner ? "Platform Owner Login সফল হয়েছে" : "Login সফল হয়েছে");
     } catch (err) {
@@ -299,6 +387,7 @@ function App() {
         setFacilities([]);
         setIsPlatformOwner(false);
         setPage("register");
+        setRoleReady(true);
         message("Account তৈরি হয়েছে। এখন Hospital / Clinic Registration জমা দিন।");
       } else {
         setAuthMode("login");
@@ -314,6 +403,7 @@ function App() {
   const logout = () => {
     localStorage.removeItem(SESSION_KEY);
     setSession(null);
+    setRoleReady(true);
     setFacilities([]);
     setIsPlatformOwner(false);
     setDoctorProfile(null);
@@ -352,7 +442,7 @@ function App() {
 
         const linkedDoctors = await api("doctors?auth_user_id=eq." + currentSession.user.id + "&select=id,facility_id,doctor_name,specialty,doctor_access_status", currentSession.access_token);
         if (linkedDoctors?.length) {
-          if (!cancelled) { setDoctorProfile(linkedDoctors[0]); setFacilities([]); setIsPlatformOwner(false); setActiveFacilityId(linkedDoctors[0].facility_id); if (linkedDoctors[0].doctor_access_status !== "approved") setPage("doctor-pending"); }
+          if (!cancelled) { setDoctorProfile(linkedDoctors[0]); setFacilities([]); setIsPlatformOwner(false); setActiveFacilityId(linkedDoctors[0].facility_id); setRoleReady(true); if (linkedDoctors[0].doctor_access_status !== "approved") setPage("doctor-pending"); }
           return;
         }
         if (!cancelled) setDoctorProfile(null);
@@ -372,6 +462,7 @@ function App() {
         const facilityRows = rows || [];
         setFacilities(facilityRows);
         setIsPlatformOwner(platformOwner);
+        setRoleReady(true);
         const selected = facilityRows.find(f => f.is_approved) || facilityRows[0];
         if (selected) setActiveFacilityId(selected.id);
         // Keep the public Patient Booking page as the default after refresh. Admins open their dashboard only when they choose Admin Login.
@@ -381,6 +472,7 @@ function App() {
           setSession(null);
           setFacilities([]);
           setIsPlatformOwner(false);
+          setRoleReady(true);
           setPage("login");
           message("Session শেষ হয়েছে। আবার Login করুন।");
         }
@@ -410,7 +502,7 @@ function App() {
         })
       });
       setRegistration({ name: "", facility_type: "clinic" });
-      const rows = await api(`facilities?owner_id=eq.${session.user.id}&select=id,name,owner_id,is_approved,is_published&order=created_at.asc`, session.access_token);
+      const rows = await api(`facilities?owner_id=eq.${session.user.id}&select=id,name,owner_id,owner_name,license_number,logo_path,is_approved,is_published&order=created_at.asc`, session.access_token);
       setFacilities(rows || []);
       setPage("pending");
       message("Registration জমা হয়েছে। Platform Owner-এর Approval অপেক্ষা করুন।");
@@ -421,17 +513,159 @@ function App() {
 
   const approveFacility = async (facility) => {
     try {
-      await api(`facilities?id=eq.${facility.id}`, session.access_token, {
-        method: "PATCH",
-        body: JSON.stringify({ is_approved: true, is_published: true })
+      const approval = await api("rpc/approve_facility", session.access_token, {
+        method: "POST",
+        body: JSON.stringify({ p_facility_id: facility.id })
       });
-      const rows = await api("facilities?select=id,name,owner_id,is_approved,is_published&order=created_at.asc", session.access_token);
+      if (approval?.success === false) throw new Error(approval.error || "Facility approval failed");
+      const rows = await api("facilities?select=id,name,owner_id,owner_name,license_number,logo_path,is_approved,is_published&order=created_at.asc", session.access_token);
       setFacilities(rows || []);
       message("Facility Approved ও Published হয়েছে");
     } catch (err) {
       message("Approval হয়নি: " + err.message);
     }
   };
+
+  const currentFacility = facilities.find(f => f.id === activeFacilityId);
+  useEffect(() => {
+    if (currentFacility) {
+      setProfileDraft({ name: currentFacility.name || "", owner_name: currentFacility.owner_name || "", license_number: currentFacility.license_number || "" });
+    }
+  }, [activeFacilityId, currentFacility?.name, currentFacility?.owner_name, currentFacility?.license_number]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadLogo = async () => {
+      if (!currentFacility?.logo_path || !session?.access_token) { setFacilityLogoUrl(""); return; }
+      try {
+        const res = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/facility-logos/${currentFacility.logo_path.split("/").map(encodeURIComponent).join("/")}`, {
+          method: "POST",
+          headers: { apikey: ANON_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ expiresIn: 3600 })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Logo preview unavailable");
+        if (!cancelled) setFacilityLogoUrl(data.signedURL ? (data.signedURL.startsWith("http") ? data.signedURL : SUPABASE_URL + data.signedURL) : "");
+      } catch { if (!cancelled) setFacilityLogoUrl(""); }
+    };
+    loadLogo();
+    return () => { cancelled = true; };
+  }, [currentFacility?.logo_path, session?.access_token]);
+
+  const loadFacilityProfileRequest = useCallback(async () => {
+    if (!session?.access_token || !activeFacilityId || isPlatformOwner) return;
+    try {
+      const rows = await api(`facility_profile_change_requests?facility_id=eq.${activeFacilityId}&select=*&order=created_at.desc&limit=1`, session.access_token);
+      setProfileRequest(rows?.[0] || null);
+    } catch (err) { message("Profile আবেদন লোড হয়নি: " + err.message); }
+  }, [session, activeFacilityId, isPlatformOwner]);
+
+  useEffect(() => {
+    if (page === "admin" && !isPlatformOwner) loadFacilityProfileRequest();
+  }, [page, loadFacilityProfileRequest, isPlatformOwner]);
+
+  const submitFacilityProfileChange = async e => {
+    e.preventDefault();
+    if (!currentFacility || !session?.access_token) return;
+    if (profileRequest?.status === "pending") return message("আগের আবেদনটি Platform Owner পর্যালোচনা না করা পর্যন্ত নতুন আবেদন করা যাবে না।");
+    setBusy(true);
+    let uploadedPath = null;
+    try {
+      if (profileLogoFile) {
+        if (!["image/png", "image/jpeg", "image/webp"].includes(profileLogoFile.type)) throw new Error("শুধু PNG, JPG বা WebP লোগো দিন।");
+        if (profileLogoFile.size > 2 * 1024 * 1024) throw new Error("লোগোর সাইজ সর্বোচ্চ 2 MB হতে পারবে।");
+        const ext = profileLogoFile.type === "image/png" ? "png" : profileLogoFile.type === "image/webp" ? "webp" : "jpg";
+        uploadedPath = `${activeFacilityId}/${Date.now()}.${ext}`;
+        const uploadRes = await fetch(`${SUPABASE_URL}/storage/v1/object/facility-logos/${uploadedPath}`, {
+          method: "POST",
+          headers: { apikey: ANON_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": profileLogoFile.type, "x-upsert": "false" },
+          body: profileLogoFile
+        });
+        const uploadData = await uploadRes.json().catch(() => ({}));
+        if (!uploadRes.ok) throw new Error(uploadData.message || "লোগো আপলোড করা যায়নি");
+      }
+      const result = await api("rpc/submit_facility_profile_change", session.access_token, {
+        method: "POST",
+        body: JSON.stringify({
+          p_facility_id: activeFacilityId,
+          p_name: profileDraft.name.trim(),
+          p_owner_name: profileDraft.owner_name.trim() || null,
+          p_license_number: profileDraft.license_number.trim() || null,
+          p_logo_path: uploadedPath || currentFacility.logo_path || null
+        })
+      });
+      if (result?.success === false) throw new Error(result.error || "আবেদন জমা হয়নি");
+      setProfileLogoFile(null);
+      await loadFacilityProfileRequest();
+      message("পরিবর্তনের আবেদন Platform Owner-এর কাছে পাঠানো হয়েছে। অনুমোদনের আগে পুরোনো তথ্যই কার্যকর থাকবে।");
+    } catch (err) { message("আবেদন জমা হয়নি: " + err.message); }
+    finally { setBusy(false); }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadPendingLogos = async () => {
+      const entries = await Promise.all((platformProfileRequests || []).filter(r => r.proposed_logo_path).map(async request => {
+        try {
+          const path = request.proposed_logo_path.split("/").map(encodeURIComponent).join("/");
+          const res = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/facility-logos/${path}`, {
+            method: "POST",
+            headers: { apikey: ANON_KEY, Authorization: `Bearer ${session?.access_token || ""}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ expiresIn: 1800 })
+          });
+          const data = await res.json();
+          if (!res.ok) return [request.id, { url: "", error: data.message || data.error || ("Storage HTTP " + res.status) }];
+          const signed = data.signedURL || data.signedUrl || "";
+          if (!signed) return [request.id, { url: "", error: "Storage signed URL missing" }];
+          const signedPath = signed.startsWith("/storage/v1/") ? signed : ("/storage/v1" + (signed.startsWith("/") ? signed : "/" + signed));
+            const signedUrl = signed.startsWith("http://") || signed.startsWith("https://") ? signed : SUPABASE_URL.replace(/\/+$/, "") + signedPath;
+            return [request.id, { url: signedUrl, error: "" }];
+        } catch (err) { return [request.id, { url: "", error: err.message || "Logo preview failed" }]; }
+      }));
+      if (!cancelled) {
+        setPlatformLogoUrls(Object.fromEntries(entries.map(([id, value]) => [id, value.url])));
+        setPlatformLogoErrors(Object.fromEntries(entries.filter(([, value]) => value.error).map(([id, value]) => [id, value.error])));
+      }
+    };
+    if (isPlatformOwner && session?.access_token) loadPendingLogos();
+    return () => { cancelled = true; };
+  }, [platformProfileRequests, isPlatformOwner, session?.access_token]);
+
+  const loadPlatformProfileRequests = useCallback(async () => {
+    if (!session?.access_token || !isPlatformOwner) return;
+    try {
+      const rows = await api("facility_profile_change_requests?status=eq.pending&select=*&order=created_at.asc", session.access_token);
+      setPlatformProfileRequests(rows || []);
+    } catch (err) { message("Profile Approval Queue লোড হয়নি: " + err.message); }
+  }, [session, isPlatformOwner]);
+
+  useEffect(() => {
+    if (page === "platform" && isPlatformOwner) loadPlatformProfileRequests();
+  }, [page, isPlatformOwner, loadPlatformProfileRequests]);
+
+  const reviewFacilityProfileRequest = async (request, decision) => {
+    const note = (window.prompt(decision === "rejected" ? "প্রত্যাখ্যানের কারণ লিখুন (আবশ্যক):" : "অনুমোদনের কারণ/মন্তব্য লিখুন (আবশ্যক):") || "").trim();
+    if (!note) return message(decision === "rejected" ? "Reject করার কারণ লিখুন।" : "Approve করার মন্তব্য লিখুন।");
+    setBusy(true);
+    try {
+      const result = await api("rpc/review_facility_profile_change", session.access_token, {
+        method: "POST",
+        body: JSON.stringify({ p_request_id: request.id, p_decision: decision, p_review_note: note })
+      });
+      if (result?.success === false) throw new Error(result.error || "Review সম্পন্ন হয়নি");
+      await Promise.all([loadPlatformProfileRequests(), loadPlatformFacilities()]);
+      message(decision === "approved" ? "প্রতিষ্ঠানের Profile পরিবর্তন অনুমোদিত হয়েছে।" : "আবেদন Reject করা হয়েছে।");
+    } catch (err) { message("Review হয়নি: " + err.message); }
+    finally { setBusy(false); }
+  };
+
+  const loadPlatformFacilities = useCallback(async () => {
+    if (!session?.access_token || !isPlatformOwner) return;
+    try {
+      const rows = await api("facilities?select=id,name,owner_id,owner_name,license_number,logo_path,is_approved,is_published&order=created_at.asc", session.access_token);
+      setFacilities(rows || []);
+    } catch (err) { message("Facility তথ্য লোড হয়নি: " + err.message); }
+  }, [session, isPlatformOwner]);
 
   const loadDashboard = useCallback(async () => {
     if (!session?.access_token) return;
@@ -458,8 +692,8 @@ function App() {
   }, [session, activeFacilityId]);
 
   useEffect(() => {
-    if (session && page === "admin") loadDashboard();
-  }, [session, page, loadDashboard]);
+    if (session && page === "admin" && !isPlatformOwner && !doctorProfile) loadDashboard();
+  }, [session, page, isPlatformOwner, doctorProfile, loadDashboard]);
 
   const loadDoctorDashboard = useCallback(async () => {
     if (!session?.access_token || !doctorProfile?.id) return;
@@ -733,6 +967,7 @@ function App() {
 
   const activeDoctors = catalog.doctors.filter(d => d.available !== false);
   const activeServices = catalog.services.filter(s => s.is_active !== false);
+  const selectedPublicFacility = publicFacilities.find(f => f.id === activeFacilityId) || null;
   const selectedDayOfWeek = form.date ? new Date(form.date + "T00:00:00Z").getUTCDay() : -1;
   const selectedSchedule = catalog.schedules.find(s => s.doctor_id === form.doctor_id && s.day_of_week === selectedDayOfWeek && s.is_open);
   const selectedDateClosed = catalog.closed_dates.some(row => row.doctor_id === form.doctor_id && row.closed_date === form.date);
@@ -776,23 +1011,55 @@ function App() {
       start_time: draft.is_open ? draft.start_time : null, end_time: draft.is_open ? draft.end_time : null,
       slot_duration_minutes: Number(draft.slot_duration_minutes), updated_by: session.user.id };
     try {
-      if (existing) await api("doctor_weekly_schedules?id=eq." + existing.id, session.access_token, { method: "PATCH", body: JSON.stringify(payload) });
-      else await api("doctor_weekly_schedules", session.access_token, { method: "POST", body: JSON.stringify(payload) });
-      if (page === "doctor") await loadDoctorDashboard(); else await loadDashboard();
+      const savedRows = await api(
+        existing ? "doctor_weekly_schedules?id=eq." + existing.id : "doctor_weekly_schedules",
+        session.access_token,
+        {
+          method: existing ? "PATCH" : "POST",
+          body: JSON.stringify(payload),
+          headers: { Prefer: "return=representation" }
+        }
+      );
+      const savedRow = Array.isArray(savedRows) ? savedRows[0] : savedRows;
+      const nextRow = savedRow || { ...payload, ...(existing ? { id: existing.id } : {}) };
+      setData(old => ({
+        ...old,
+        schedules: [...old.schedules.filter(row => !(row.doctor_id === doctor.id && row.day_of_week === day)), nextRow]
+      }));
+      setCatalog(old => ({
+        ...old,
+        schedules: [...old.schedules.filter(row => !(row.doctor_id === doctor.id && row.day_of_week === day)), nextRow]
+      }));
+      setScheduleDrafts(old => { const next = { ...old }; delete next[scheduleKey(doctor.id, day)]; return next; });
       message("ডাক্তারের সাপ্তাহিক শিডিউল সংরক্ষণ হয়েছে");
-    } catch (err) { message(err.message); }
+    } catch (err) { message("শিডিউল সংরক্ষণ হয়নি: " + err.message); }
   };
   const addDoctorClosedDate = async doctor => {
     const closed_date = closedDateDrafts[doctor.id];
     if (!closed_date) return message("বন্ধের তারিখ নির্বাচন করুন");
+    if (data.closed_dates.some(row => row.doctor_id === doctor.id && row.closed_date === closed_date)) {
+      return message("এই তারিখটি আগে থেকেই বন্ধ হিসেবে যোগ করা আছে");
+    }
     try {
-      await api("doctor_closed_dates", session.access_token, { method: "POST", body: JSON.stringify({ facility_id: activeFacilityId, doctor_id: doctor.id, closed_date, created_by: session.user.id }) });
-      await loadDashboard(); message("ডাক্তারের চেম্বার বন্ধের তারিখ যোগ হয়েছে");
-    } catch (err) { message(err.message); }
+      const inserted = await api("doctor_closed_dates", session.access_token, {
+        method: "POST",
+        body: JSON.stringify({ facility_id: activeFacilityId, doctor_id: doctor.id, closed_date, created_by: session.user.id })
+      });
+      const insertedRow = Array.isArray(inserted) ? inserted[0] : inserted;
+      const nextRow = insertedRow || { facility_id: activeFacilityId, doctor_id: doctor.id, closed_date };
+      setData(old => ({ ...old, closed_dates: [...old.closed_dates, nextRow] }));
+      setCatalog(old => ({ ...old, closed_dates: [...old.closed_dates, nextRow] }));
+      setClosedDateDrafts(old => ({ ...old, [doctor.id]: "" }));
+      message("ডাক্তারের চেম্বার বন্ধের তারিখ যোগ হয়েছে");
+    } catch (err) { message("বন্ধের তারিখ যোগ হয়নি: " + err.message); }
   };
   const removeDoctorClosedDate = async row => {
-    try { await api("doctor_closed_dates?id=eq." + row.id + "&facility_id=eq." + activeFacilityId, session.access_token, { method: "DELETE" }); await loadDashboard(); message("বন্ধের তারিখ সরানো হয়েছে"); }
-    catch (err) { message(err.message); }
+    try {
+      await api("doctor_closed_dates?id=eq." + row.id + "&facility_id=eq." + activeFacilityId, session.access_token, { method: "DELETE" });
+      setData(old => ({ ...old, closed_dates: old.closed_dates.filter(item => item.id !== row.id) }));
+      setCatalog(old => ({ ...old, closed_dates: old.closed_dates.filter(item => item.id !== row.id) }));
+      message("বন্ধের তারিখ সরানো হয়েছে");
+    } catch (err) { message("বন্ধের তারিখ সরানো যায়নি: " + err.message); }
   };
 
   const doctorName = (id) =>
@@ -817,11 +1084,19 @@ function App() {
         <header className="app-header" style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <BrandLogo />
           <div>
-            <button style={css.button} onClick={() => setPage("booking")}>Patient Booking</button>
-            <button style={css.button} onClick={() => setPage("register")}>Facility Registration</button>
-            <button style={css.button} onClick={() => setPage(session ? (doctorProfile ? "doctor" : (isPlatformOwner ? "platform" : "admin")) : "login")}>
-              {session ? (doctorProfile ? "Doctor Dashboard" : (isPlatformOwner ? "Platform Owner" : "Dashboard")) : "Admin Login"}
-            </button>
+            <button style={css.button} onClick={() => setPage("booking")}>Booking Appointment</button>
+            {session && doctorProfile && (
+              <button style={css.button} onClick={() => setPage("doctor")}>Doctor Dashboard</button>
+            )}
+            {session && !doctorProfile && isPlatformOwner && (
+              <button style={css.button} onClick={() => setPage("platform")}>Platform Owner{platformProfileRequests.length > 0 ? ` · ${platformProfileRequests.length} নতুন আবেদন` : ""}</button>
+            )}
+            {session && roleReady && !doctorProfile && !isPlatformOwner && (
+              <button style={css.button} onClick={() => setPage("admin")}>Facilities</button>
+            )}
+            {!session && new URLSearchParams(window.location.search).get("staff") === "1" && (
+              <button style={css.button} onClick={() => setPage("login")}>Staff Login</button>
+            )}
           </div>
         </header>
 
@@ -847,10 +1122,18 @@ function App() {
           <section className="booking-card" style={css.card}>
             <h2 style={css.title}>Book Your Appointment</h2>
             <p style={css.muted}>আপনার তথ্য দিয়ে অ্যাপয়েন্টমেন্ট বুক করুন।</p>
-            <label style={css.field}>Hospital / Clinic নির্বাচন করুন</label>
-            <select style={css.input} value={activeFacilityId} onChange={e => { setActiveFacilityId(e.target.value); setForm({ ...form, service: "", doctor_id: "" }); }}>
+            <label style={css.field}>প্রতিষ্ঠান নির্বাচন</label>
+            <select style={css.input} value={activeFacilityId} onChange={e => { setActiveFacilityId(e.target.value); setForm({ ...form, service: "", doctor_id: "", time: "" }); }}>
               {publicFacilities.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
             </select>
+            {selectedPublicFacility && (
+              <div className="public-facility-brand" aria-label={selectedPublicFacility.name}>
+                {selectedPublicFacility.logo_url && (
+                  <img src={selectedPublicFacility.logo_url} alt={selectedPublicFacility.name} />
+                )}
+                <strong>{selectedPublicFacility.name}</strong>
+              </div>
+            )}
             {publicFacilities.length === 0 && <p style={css.muted}>এখন কোনো Approved ও Published Facility পাওয়া যায়নি।</p>}
 
             {bookingResult && (
@@ -984,7 +1267,7 @@ function App() {
         {page === "platform" && session && isPlatformOwner && (
           <section style={css.card}>
             <h2 style={css.title}>Platform Owner Dashboard</h2>
-            <p style={css.muted}>সব Facility এবং Doctor-এর Access পরিচালনা করুন।</p>
+            <p style={css.muted}>সব Facility ও Doctor-এর তথ্য এবং Approval Status শুধু দেখতে পারবেন। Doctor Approve বা Suspend করার ক্ষমতা Facility Owner-এর।</p>
             <h3>Facility Management</h3>
             {facilities.map(f => (
               <div key={f.id} style={{ padding: 14, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
@@ -994,12 +1277,34 @@ function App() {
                 </div>
                 <div>
                   {!f.is_approved && <button style={css.button} onClick={() => approveFacility(f)}>Approve & Publish</button>}
-                  {f.is_approved && <button style={css.button} onClick={() => { setActiveFacilityId(f.id); setPage("admin"); }}>Open Facility</button>}
+                  {f.is_approved && <span style={css.muted}>Facility Owner-এর Dashboard থেকে পরিচালিত হবে</span>}
                 </div>
               </div>
             ))}
-            <h3 style={{ marginTop: 24 }}>Doctor Access Approval</h3>
-            <p style={css.muted}>Platform Owner হিসেবে সব প্রতিষ্ঠানের Doctor Approve বা Suspend করতে পারবেন। Facility Owner/Admin শুধু নিজের প্রতিষ্ঠানের Doctor নিয়ন্ত্রণ করবেন।</p>
+            <section className="platform-profile-approvals">
+              <div className="platform-profile-approvals-head">
+                <div><h3>প্রতিষ্ঠানের তথ্য পরিবর্তনের আবেদন</h3><p>প্রতিষ্ঠানের নাম, মালিক, লাইসেন্স ও লোগো পরিবর্তনের আবেদন যাচাই করুন।</p></div>
+                <span className="platform-pending-count">{platformProfileRequests.length} Pending</span>
+              </div>
+              {platformProfileRequests.length === 0 ? <p className="facility-profile-help">নতুন কোনো Profile পরিবর্তনের আবেদন নেই।</p> : platformProfileRequests.map(request => {
+                const facility = facilities.find(f => f.id === request.facility_id);
+                return <article key={request.id} className="platform-profile-request">
+                  <div className="platform-profile-request-title"><strong>{facility?.name || "প্রতিষ্ঠান"}</strong><small>আবেদন: {new Date(request.created_at).toLocaleString("bn-BD")}</small></div>
+                  <div className="platform-profile-diff">
+                    <div><span>প্রস্তাবিত প্রতিষ্ঠানের নাম</span><strong>{request.proposed_name}</strong></div>
+                    <div><span>মালিকের নাম</span><strong>{request.proposed_owner_name || "—"}</strong></div>
+                    <div><span>লাইসেন্স নম্বর · গোপন</span><strong>{request.proposed_license_number || "—"}</strong></div>
+                    <div><span>লোগো</span>{platformLogoUrls[request.id] ? <img src={platformLogoUrls[request.id]} alt="প্রস্তাবিত প্রতিষ্ঠানের লোগো" onError={() => setPlatformLogoErrors(old => ({ ...old, [request.id]: "ছবিটি লোড হয়নি—লোগো ফাইল বা অনুমতি পরীক্ষা প্রয়োজন" }))} style={{ width: 112, height: 112, objectFit: "contain", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12, padding: 7 }} /> : <strong>{request.proposed_logo_path ? (platformLogoErrors[request.id] || "লোগো লোড হচ্ছে") : "পরিবর্তন নেই"}</strong>}</div>
+                  </div>
+                  <div className="platform-profile-actions">
+                    <button type="button" disabled={busy} onClick={() => reviewFacilityProfileRequest(request,"approved")}>Approve · অনুমোদন</button>
+                    <button type="button" disabled={busy} onClick={() => reviewFacilityProfileRequest(request,"rejected")}>Reject · প্রত্যাখ্যান</button>
+                  </div>
+                </article>;
+              })}
+            </section>
+            <h3 style={{ marginTop: 24 }}>Doctor Information (View Only)</h3>
+            <p style={css.muted}>Platform Owner সব প্রতিষ্ঠানের Doctor-এর তথ্য ও Approval Status শুধু দেখতে পারবেন। Doctor Approve বা Suspend করবেন সংশ্লিষ্ট Facility Owner/Admin।</p>
             {platformDoctors.length === 0 && <p style={css.muted}>এখনো কোনো Doctor পাওয়া যায়নি।</p>}
             {platformDoctors.map(d => (
               <div key={d.id} style={{ padding: 12, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
@@ -1010,20 +1315,30 @@ function App() {
                     {d.doctor_access_status === "approved" ? "Approved" : d.doctor_access_status === "suspended" ? "Suspended" : "Pending Approval"}
                   </div>
                 </div>
-                <button disabled={busy} style={d.doctor_access_status === "approved" ? css.red : css.button}
-                  onClick={() => setDoctorAuthorization(d, d.doctor_access_status === "approved" ? "suspended" : "approved")}>
-                  {d.doctor_access_status === "approved" ? "Suspend Access" : "Approve Doctor"}
-                </button>
+
               </div>
             ))}
             <button style={css.red} onClick={logout}>Logout</button>
           </section>
         )}
 
+        {page === "reset-password" && recoveryToken && (
+          <section style={{ ...css.card, maxWidth: 450, margin: "30px auto" }}>
+            <h2 style={css.title}>নতুন Password সেট করুন</h2>
+            <p style={css.muted}>Doctor Account-এর জন্য নতুন Password দিন। কমপক্ষে ৮ অক্ষর ব্যবহার করুন।</p>
+            <form onSubmit={saveNewPassword}>
+              <label style={css.field}>নতুন Password</label>
+              <input style={css.input} type="password" required minLength={8} autoComplete="new-password" value={newPassword}
+                onChange={e => setNewPassword(e.target.value)} placeholder="নতুন Password" />
+              <button style={{ ...css.button, width: "100%" }} disabled={busy}>{busy ? "অপেক্ষা করুন..." : "নতুন Password সংরক্ষণ করুন"}</button>
+            </form>
+          </section>
+        )}
+
         {page === "login" && (
           <section style={{ ...css.card, maxWidth: 450, margin: "30px auto" }}>
-            <h2 style={css.title}>{authMode === "signup" ? "Facility Admin Account তৈরি করুন" : "Admin Login"}</h2>
-            <p style={css.muted}>{authMode === "signup" ? "প্রথমে account তৈরি করুন, তারপর প্রতিষ্ঠানের তথ্য জমা দিন।" : "আগে account না থাকলে Sign Up করুন।"}</p>
+            <h2 style={css.title}>{authMode === "signup" ? "Facility Admin Account তৈরি করুন" : loginEntryRole === "owner" ? "Platform Owner Login" : loginEntryRole === "facility" ? "Facility Owner Login" : loginEntryRole === "doctor" ? "Doctor Login" : "Staff Login"}</h2>
+            <p style={css.muted}>{authMode === "signup" ? "প্রথমে account তৈরি করুন, তারপর প্রতিষ্ঠানের তথ্য জমা দিন।" : "নিজের Email ও Password দিন। Account-এর আসল Role যাচাই করে সঠিক Dashboard খুলবে।"}</p>
             <form onSubmit={authMode === "signup" ? signup : login}>
               <label style={css.field}>Email</label>
               <input style={css.input} type="email" required value={email}
@@ -1035,9 +1350,12 @@ function App() {
                 {busy ? "অপেক্ষা করুন..." : authMode === "signup" ? "Create Account" : "Login"}
               </button>
             </form>
-            <button style={{ ...css.button, width: "100%", background: "#687572" }} onClick={() => setAuthMode(authMode === "signup" ? "login" : "signup")}>
-              {authMode === "signup" ? "আগে Account আছে? Login করুন" : "নতুন Admin? Sign Up করুন"}
-            </button>
+            {authMode === "login" && <button type="button" style={{ ...css.button, width: "100%", background: "#C84630" }} disabled={busy} onClick={requestPasswordReset}>Forgot Password? Email-এ Reset Link পাঠান</button>}
+            {(loginEntryRole === "" || loginEntryRole === "facility") && (
+              <button style={{ ...css.button, width: "100%", background: "#687572" }} onClick={() => setAuthMode(authMode === "signup" ? "login" : "signup")}>
+                {authMode === "signup" ? "আগে Account আছে? Login করুন" : "নতুন Facility Owner? Sign Up করুন"}
+              </button>
+            )}
           </section>
         )}
 
@@ -1080,11 +1398,11 @@ function App() {
             {data.appointments.length === 0 && <p style={css.muted}>এখনো কোনো Appointment নেই।</p>}
           </section>
         )}
-        {page === "admin" && session && (
+        {page === "admin" && session && !isPlatformOwner && !doctorProfile && (
           <section>
             <div style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
               <div>
-                <h2 style={css.title}>Admin Dashboard</h2>
+                <h2 style={css.title}>Facilities Dashboard</h2>
                 <div style={css.muted}>{facilities.find(f => f.id === activeFacilityId)?.name || "Facility"} · {today()}</div>
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -1097,6 +1415,60 @@ function App() {
                 <button style={css.red} onClick={logout}>Logout</button>
               </div>
             </div>
+
+            {(() => {
+              const facility = facilities.find(f => f.id === activeFacilityId);
+              if (!facility) return null;
+              const facilityType = ({ clinic: "Clinic / ক্লিনিক", dental: "Dental / ডেন্টাল", pathology: "Pathology / প্যাথলজি" })[facility.facility_type] || facility.facility_type || "—";
+              return (
+                <>
+                  <section className="facility-profile-card" aria-label="Facility profile">
+                    <div className="facility-profile-top">
+                      {facilityLogoUrl ? <img className="facility-profile-logo" src={facilityLogoUrl} alt="প্রতিষ্ঠানের লোগো" /> : <div className="facility-profile-mark" aria-hidden="true">{(facility.name || "F").trim().charAt(0).toUpperCase()}</div>}
+                      <div className="facility-profile-heading">
+                        <span className="facility-profile-kicker">FACILITY PROFILE</span>
+                        <h2>{facility.name || "আপনার প্রতিষ্ঠান"}</h2>
+                        <p>{facilityType}</p>
+                      </div>
+                    </div>
+                    <div className="facility-profile-status">
+                      <span className={facility.is_approved ? "facility-status approved" : "facility-status pending"}><span className="facility-status-dot" />{facility.is_approved ? "Approved · অনুমোদিত" : "Pending · অনুমোদনের অপেক্ষায়"}</span>
+                      <span className={facility.is_published ? "facility-status published" : "facility-status unpublished"}><span className="facility-status-dot" />{facility.is_published ? "Published · প্রকাশিত" : "Unpublished · অপ্রকাশিত"}</span>
+                    </div>
+                    <div className="facility-profile-id"><span>Facility ID</span><strong>{facility.id}</strong></div>
+                  </section>
+                  <section className="facility-profile-editor">
+                    <h3>প্রতিষ্ঠানের পরিচিতি সম্পাদনা</h3>
+                    <p className="facility-profile-help">নাম, মালিকের নাম, লাইসেন্স বা লোগো পরিবর্তন করলে Platform Owner-এর অনুমোদন লাগবে। অনুমোদনের আগে বর্তমান তথ্যই কার্যকর থাকবে।</p>
+                    {profileRequest && (
+                      <div className="facility-request-pending" role="status" style={{ borderLeft: profileRequest.status === "approved" ? "4px solid #16834a" : profileRequest.status === "rejected" ? "4px solid #C84630" : "4px solid #B7791F" }}>
+                        <strong>{profileRequest.status === "approved" ? "আপনার আবেদন অনুমোদিত হয়েছে" : profileRequest.status === "rejected" ? "আপনার আবেদন প্রত্যাখ্যান করা হয়েছে" : "আপনার আবেদন পর্যালোচনার অপেক্ষায়"}</strong>
+                        <p>প্রস্তাবিত নাম: <b>{profileRequest.proposed_name}</b></p>
+                        <p>মালিকের নাম: <b>{profileRequest.proposed_owner_name || "—"}</b></p>
+                        <p>লাইসেন্স: <b>{profileRequest.proposed_license_number || "—"}</b></p>
+                        {profileRequest.reviewed_at && <small>সিদ্ধান্তের সময়: {new Date(profileRequest.reviewed_at).toLocaleString("bn-BD")}</small>}
+                        {profileRequest.review_note && <p style={{ marginTop: 8 }}><b>{profileRequest.status === "rejected" ? "প্রত্যাখ্যানের কারণ:" : "Platform Owner-এর মন্তব্য:"}</b> {profileRequest.review_note}</p>}
+                        {profileRequest.status === "pending" && <small>আবেদন জমার পর থেকে পরিবর্তনগুলো অনুমোদনের অপেক্ষায় আছে।</small>}
+                      </div>
+                    )}
+                    {profileRequest?.status !== "pending" && (
+                      <form onSubmit={submitFacilityProfileChange} className="facility-profile-form">
+                        <label>প্রতিষ্ঠানের নাম</label>
+                        <input required maxLength={120} value={profileDraft.name} onChange={e => setProfileDraft(old => ({ ...old, name: e.target.value }))} placeholder="প্রতিষ্ঠানের সম্পূর্ণ নাম" />
+                        <label>প্রতিষ্ঠানের মালিকের নাম</label>
+                        <input maxLength={120} value={profileDraft.owner_name} onChange={e => setProfileDraft(old => ({ ...old, owner_name: e.target.value }))} placeholder="মালিকের পূর্ণ নাম" />
+                        <label>প্রতিষ্ঠানের লাইসেন্স নম্বর</label>
+                        <input maxLength={80} value={profileDraft.license_number} onChange={e => setProfileDraft(old => ({ ...old, license_number: e.target.value }))} placeholder="লাইসেন্স নম্বর (শুধু অনুমোদিত ব্যক্তিরা দেখবেন)" />
+                        <label>প্রতিষ্ঠানের লোগো (PNG, JPG বা WebP · সর্বোচ্চ 2 MB)</label>
+                        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => setProfileLogoFile(e.target.files?.[0] || null)} />
+                        {profileLogoFile && <small>নতুন লোগো নির্বাচিত: {profileLogoFile.name}</small>}
+                        <button type="submit" disabled={busy}>{busy ? "জমা হচ্ছে..." : "পরিবর্তনের জন্য অনুমোদন পাঠান"}</button>
+                      </form>
+                    )}
+                  </section>
+                </>
+              );
+            })()}
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(145px,1fr))", gap: 12, marginBottom: 16 }}>
               {stats.map(([label, value]) => (
@@ -1111,7 +1483,7 @@ function App() {
               {[
                 ["queue", "Token Queue"],
                 ["appointments", "Appointments"],
-                ["doctors", "Doctors"],
+                ["doctors", "Doctor Management"],
                 ["schedule", "Doctor Schedule"],
                 ["services", "Services"]
               ].map(([value, label]) => (
@@ -1213,7 +1585,7 @@ function App() {
 
             {tab === "doctors" && (
               <div style={css.card}>
-                <h2 style={css.title}>Doctor Management</h2>
+                <h2 style={css.title}>Facilities · Doctor Management</h2>
                 <form onSubmit={addDoctor}>
                   <label style={css.field}>ডাক্তারের নাম</label>
                   <input style={css.input} required value={doctorForm.doctor_name}
