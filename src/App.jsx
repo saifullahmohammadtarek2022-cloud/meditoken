@@ -94,6 +94,7 @@ function App() {
   const [profileDraft, setProfileDraft] = useState({ name: "", owner_name: "", license_number: "" });
   const [profileLogoFile, setProfileLogoFile] = useState(null);
   const [profileRequest, setProfileRequest] = useState(null);
+  const [facilityLogoUrl, setFacilityLogoUrl] = useState("");
   const [platformProfileRequests, setPlatformProfileRequests] = useState([]);
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
   const [platformDoctors, setPlatformDoctors] = useState([]);
@@ -339,7 +340,7 @@ function App() {
       const facilityRows = await api(
         platformOwner
           ? "facilities?select=id,name,owner_id,owner_name,license_number,logo_path,is_approved,is_published&order=created_at.asc"
-          : `facilities?owner_id=eq.${auth.user.id}&select=id,name,owner_id,is_approved,is_published&order=created_at.asc`,
+          : `facilities?owner_id=eq.${auth.user.id}&select=id,name,owner_id,owner_name,license_number,logo_path,is_approved,is_published&order=created_at.asc`,
         auth.access_token
       );
 
@@ -529,6 +530,25 @@ function App() {
       setProfileDraft({ name: currentFacility.name || "", owner_name: currentFacility.owner_name || "", license_number: currentFacility.license_number || "" });
     }
   }, [activeFacilityId, currentFacility?.name, currentFacility?.owner_name, currentFacility?.license_number]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadLogo = async () => {
+      if (!currentFacility?.logo_path || !session?.access_token) { setFacilityLogoUrl(""); return; }
+      try {
+        const res = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/facility-logos/${currentFacility.logo_path.split("/").map(encodeURIComponent).join("/")}`, {
+          method: "POST",
+          headers: { apikey: ANON_KEY, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ expiresIn: 3600 })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Logo preview unavailable");
+        if (!cancelled) setFacilityLogoUrl(data.signedURL ? (data.signedURL.startsWith("http") ? data.signedURL : SUPABASE_URL + data.signedURL) : "");
+      } catch { if (!cancelled) setFacilityLogoUrl(""); }
+    };
+    loadLogo();
+    return () => { cancelled = true; };
+  }, [currentFacility?.logo_path, session?.access_token]);
 
   const loadFacilityProfileRequest = useCallback(async () => {
     if (!session?.access_token || !activeFacilityId || isPlatformOwner) return;
@@ -1364,7 +1384,7 @@ function App() {
                 <>
                   <section className="facility-profile-card" aria-label="Facility profile">
                     <div className="facility-profile-top">
-                      <div className="facility-profile-mark" aria-hidden="true">{(facility.name || "F").trim().charAt(0).toUpperCase()}</div>
+                      {facilityLogoUrl ? <img className="facility-profile-logo" src={facilityLogoUrl} alt="প্রতিষ্ঠানের লোগো" /> : <div className="facility-profile-mark" aria-hidden="true">{(facility.name || "F").trim().charAt(0).toUpperCase()}</div>}
                       <div className="facility-profile-heading">
                         <span className="facility-profile-kicker">FACILITY PROFILE</span>
                         <h2>{facility.name || "আপনার প্রতিষ্ঠান"}</h2>
