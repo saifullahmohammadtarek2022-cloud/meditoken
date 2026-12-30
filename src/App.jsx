@@ -645,7 +645,7 @@ function App() {
 
   const reviewFacilityProfileRequest = async (request, decision) => {
     const note = (window.prompt(decision === "rejected" ? "প্রত্যাখ্যানের কারণ লিখুন (আবশ্যক):" : "অনুমোদনের কারণ/মন্তব্য লিখুন (আবশ্যক):") || "").trim();
-    if (decision === "rejected" && !note.trim()) return message("Reject করার কারণ লিখুন।");
+    if (!note) return message(decision === "rejected" ? "Reject করার কারণ লিখুন।" : "Approve করার মন্তব্য লিখুন।");
     setBusy(true);
     try {
       const result = await api("rpc/review_facility_profile_change", session.access_token, {
