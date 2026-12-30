@@ -77,6 +77,13 @@ function BrandLogo() {
 }
 
 function App() {
+  const [loginEntryRole] = useState(() => {
+    const path = window.location.pathname.replace(/\\/+$/, "") || "/";
+    if (path === "/owner") return "owner";
+    if (path === "/facility") return "facility";
+    if (path === "/doctor") return "doctor";
+    return "";
+  });
   const [page, setPage] = useState("booking");
   const [activeFacilityId, setActiveFacilityId] = useState("");
   const [facilities, setFacilities] = useState([]);
@@ -187,6 +194,10 @@ function App() {
       setNotice("নতুন পাসওয়ার্ড সেট করুন।");
     }
   }, []);
+
+  useEffect(() => {
+    if (loginEntryRole) setPage("login");
+  }, [loginEntryRole]);
 
   useEffect(() => { if (activeFacilityId) loadCatalog(); }, [loadCatalog, activeFacilityId]);
 
@@ -1124,8 +1135,8 @@ function App() {
 
         {page === "login" && (
           <section style={{ ...css.card, maxWidth: 450, margin: "30px auto" }}>
-            <h2 style={css.title}>{authMode === "signup" ? "Facility Admin Account তৈরি করুন" : "Admin Login"}</h2>
-            <p style={css.muted}>{authMode === "signup" ? "প্রথমে account তৈরি করুন, তারপর প্রতিষ্ঠানের তথ্য জমা দিন।" : "আগে account না থাকলে Sign Up করুন।"}</p>
+            <h2 style={css.title}>{authMode === "signup" ? "Facility Admin Account তৈরি করুন" : loginEntryRole === "owner" ? "Platform Owner Login" : loginEntryRole === "facility" ? "Facility Owner Login" : loginEntryRole === "doctor" ? "Doctor Login" : "Staff Login"}</h2>
+            <p style={css.muted}>{authMode === "signup" ? "প্রথমে account তৈরি করুন, তারপর প্রতিষ্ঠানের তথ্য জমা দিন।" : "নিজের Email ও Password দিন। Account-এর আসল Role যাচাই করে সঠিক Dashboard খুলবে।"}</p>
             <form onSubmit={authMode === "signup" ? signup : login}>
               <label style={css.field}>Email</label>
               <input style={css.input} type="email" required value={email}
@@ -1138,9 +1149,11 @@ function App() {
               </button>
             </form>
             {authMode === "login" && <button type="button" style={{ ...css.button, width: "100%", background: "#C84630" }} disabled={busy} onClick={requestPasswordReset}>Forgot Password? Email-এ Reset Link পাঠান</button>}
-            <button style={{ ...css.button, width: "100%", background: "#687572" }} onClick={() => setAuthMode(authMode === "signup" ? "login" : "signup")}>
-              {authMode === "signup" ? "আগে Account আছে? Login করুন" : "নতুন Admin? Sign Up করুন"}
-            </button>
+            {(loginEntryRole === "" || loginEntryRole === "facility") && (
+              <button style={{ ...css.button, width: "100%", background: "#687572" }} onClick={() => setAuthMode(authMode === "signup" ? "login" : "signup")}>
+                {authMode === "signup" ? "আগে Account আছে? Login করুন" : "নতুন Facility Owner? Sign Up করুন"}
+              </button>
+            )}
           </section>
         )}
 
