@@ -1086,7 +1086,7 @@ function App() {
                 </div>
                 <div>
                   {!f.is_approved && <button style={css.button} onClick={() => approveFacility(f)}>Approve & Publish</button>}
-                  {f.is_approved && <button style={css.button} onClick={() => { setActiveFacilityId(f.id); setPage("admin"); }}>Open Facility</button>}
+                  {f.is_approved && <span style={css.muted}>Facility Owner-এর Dashboard থেকে পরিচালিত হবে</span>}
                 </div>
               </div>
             ))}
@@ -1183,7 +1183,7 @@ function App() {
             {data.appointments.length === 0 && <p style={css.muted}>এখনো কোনো Appointment নেই।</p>}
           </section>
         )}
-        {page === "admin" && session && (
+        {page === "admin" && session && !isPlatformOwner && !doctorProfile && (
           <section>
             <div style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
               <div>
