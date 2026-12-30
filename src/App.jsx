@@ -78,7 +78,7 @@ function BrandLogo() {
 
 function App() {
   const [loginEntryRole] = useState(() => {
-    const path = window.location.pathname.replace(/\\/+$/, "") || "/";
+    const path = window.location.pathname.replace(/\/+$/, "") || "/";
     if (path === "/owner") return "owner";
     if (path === "/facility") return "facility";
     if (path === "/doctor") return "doctor";
