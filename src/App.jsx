@@ -1221,6 +1221,28 @@ function App() {
                 </div>
               </div>
             ))}
+            <section className="platform-profile-approvals">
+              <div className="platform-profile-approvals-head">
+                <div><h3>প্রতিষ্ঠানের তথ্য পরিবর্তনের আবেদন</h3><p>প্রতিষ্ঠানের নাম, মালিক, লাইসেন্স ও লোগো পরিবর্তনের আবেদন যাচাই করুন।</p></div>
+                <span className="platform-pending-count">{platformProfileRequests.length} Pending</span>
+              </div>
+              {platformProfileRequests.length === 0 ? <p className="facility-profile-help">নতুন কোনো Profile পরিবর্তনের আবেদন নেই।</p> : platformProfileRequests.map(request => {
+                const facility = facilities.find(f => f.id === request.facility_id);
+                return <article key={request.id} className="platform-profile-request">
+                  <div className="platform-profile-request-title"><strong>{facility?.name || "প্রতিষ্ঠান"}</strong><small>আবেদন: {new Date(request.created_at).toLocaleString("bn-BD")}</small></div>
+                  <div className="platform-profile-diff">
+                    <div><span>প্রস্তাবিত প্রতিষ্ঠানের নাম</span><strong>{request.proposed_name}</strong></div>
+                    <div><span>মালিকের নাম</span><strong>{request.proposed_owner_name || "—"}</strong></div>
+                    <div><span>লাইসেন্স নম্বর · গোপন</span><strong>{request.proposed_license_number || "—"}</strong></div>
+                    <div><span>লোগো</span><strong>{request.proposed_logo_path ? "নতুন লোগো সংযুক্ত" : "পরিবর্তন নেই"}</strong></div>
+                  </div>
+                  <div className="platform-profile-actions">
+                    <button type="button" disabled={busy} onClick={() => reviewFacilityProfileRequest(request,"approved")}>Approve · অনুমোদন</button>
+                    <button type="button" disabled={busy} onClick={() => reviewFacilityProfileRequest(request,"rejected")}>Reject · প্রত্যাখ্যান</button>
+                  </div>
+                </article>;
+              })}
+            </section>
             <h3 style={{ marginTop: 24 }}>Doctor Information (View Only)</h3>
             <p style={css.muted}>Platform Owner সব প্রতিষ্ঠানের Doctor-এর তথ্য ও Approval Status শুধু দেখতে পারবেন। Doctor Approve বা Suspend করবেন সংশ্লিষ্ট Facility Owner/Admin।</p>
             {platformDoctors.length === 0 && <p style={css.muted}>এখনো কোনো Doctor পাওয়া যায়নি।</p>}
@@ -1339,28 +1361,49 @@ function App() {
               if (!facility) return null;
               const facilityType = ({ clinic: "Clinic / ক্লিনিক", dental: "Dental / ডেন্টাল", pathology: "Pathology / প্যাথলজি" })[facility.facility_type] || facility.facility_type || "—";
               return (
-                <section className="facility-profile-card" aria-label="Facility profile">
-                  <div className="facility-profile-top">
-                    <div className="facility-profile-mark" aria-hidden="true">{(facility.name || "F").trim().charAt(0).toUpperCase()}</div>
-                    <div className="facility-profile-heading">
-                      <span className="facility-profile-kicker">FACILITY PROFILE</span>
-                      <h2>{facility.name || "আপনার প্রতিষ্ঠান"}</h2>
-                      <p>{facilityType}</p>
+                <>
+                  <section className="facility-profile-card" aria-label="Facility profile">
+                    <div className="facility-profile-top">
+                      <div className="facility-profile-mark" aria-hidden="true">{(facility.name || "F").trim().charAt(0).toUpperCase()}</div>
+                      <div className="facility-profile-heading">
+                        <span className="facility-profile-kicker">FACILITY PROFILE</span>
+                        <h2>{facility.name || "আপনার প্রতিষ্ঠান"}</h2>
+                        <p>{facilityType}</p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="facility-profile-status">
-                    <span className={facility.is_approved ? "facility-status approved" : "facility-status pending"}>
-                      <span className="facility-status-dot" />{facility.is_approved ? "Approved · অনুমোদিত" : "Pending · অনুমোদনের অপেক্ষায়"}
-                    </span>
-                    <span className={facility.is_published ? "facility-status published" : "facility-status unpublished"}>
-                      <span className="facility-status-dot" />{facility.is_published ? "Published · প্রকাশিত" : "Unpublished · অপ্রকাশিত"}
-                    </span>
-                  </div>
-                  <div className="facility-profile-id">
-                    <span>Facility ID</span>
-                    <strong>{facility.id}</strong>
-                  </div>
-                </section>
+                    <div className="facility-profile-status">
+                      <span className={facility.is_approved ? "facility-status approved" : "facility-status pending"}><span className="facility-status-dot" />{facility.is_approved ? "Approved · অনুমোদিত" : "Pending · অনুমোদনের অপেক্ষায়"}</span>
+                      <span className={facility.is_published ? "facility-status published" : "facility-status unpublished"}><span className="facility-status-dot" />{facility.is_published ? "Published · প্রকাশিত" : "Unpublished · অপ্রকাশিত"}</span>
+                    </div>
+                    <div className="facility-profile-id"><span>Facility ID</span><strong>{facility.id}</strong></div>
+                  </section>
+                  <section className="facility-profile-editor">
+                    <h3>প্রতিষ্ঠানের পরিচিতি সম্পাদনা</h3>
+                    <p className="facility-profile-help">নাম, মালিকের নাম, লাইসেন্স বা লোগো পরিবর্তন করলে Platform Owner-এর অনুমোদন লাগবে। অনুমোদনের আগে বর্তমান তথ্যই কার্যকর থাকবে।</p>
+                    {profileRequest ? (
+                      <div className="facility-request-pending" role="status">
+                        <strong>আপনার আবেদন পর্যালোচনার অপেক্ষায়</strong>
+                        <p>প্রস্তাবিত নাম: <b>{profileRequest.proposed_name}</b></p>
+                        <p>মালিকের নাম: <b>{profileRequest.proposed_owner_name || "—"}</b></p>
+                        <p>লাইসেন্স: <b>{profileRequest.proposed_license_number || "—"}</b></p>
+                        <small>আবেদন জমার পর থেকে পরিবর্তনগুলো অনুমোদনের অপেক্ষায় আছে।</small>
+                      </div>
+                    ) : (
+                      <form onSubmit={submitFacilityProfileChange} className="facility-profile-form">
+                        <label>প্রতিষ্ঠানের নাম</label>
+                        <input required maxLength={120} value={profileDraft.name} onChange={e => setProfileDraft(old => ({ ...old, name: e.target.value }))} placeholder="প্রতিষ্ঠানের সম্পূর্ণ নাম" />
+                        <label>প্রতিষ্ঠানের মালিকের নাম</label>
+                        <input maxLength={120} value={profileDraft.owner_name} onChange={e => setProfileDraft(old => ({ ...old, owner_name: e.target.value }))} placeholder="মালিকের পূর্ণ নাম" />
+                        <label>প্রতিষ্ঠানের লাইসেন্স নম্বর</label>
+                        <input maxLength={80} value={profileDraft.license_number} onChange={e => setProfileDraft(old => ({ ...old, license_number: e.target.value }))} placeholder="লাইসেন্স নম্বর (শুধু অনুমোদিত ব্যক্তিরা দেখবেন)" />
+                        <label>প্রতিষ্ঠানের লোগো (PNG, JPG বা WebP · সর্বোচ্চ 2 MB)</label>
+                        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => setProfileLogoFile(e.target.files?.[0] || null)} />
+                        {profileLogoFile && <small>নতুন লোগো নির্বাচিত: {profileLogoFile.name}</small>}
+                        <button type="submit" disabled={busy}>{busy ? "জমা হচ্ছে..." : "পরিবর্তনের জন্য অনুমোদন পাঠান"}</button>
+                      </form>
+                    )}
+                  </section>
+                </>
               );
             })()}
 
