@@ -555,7 +555,7 @@ function App() {
   const loadFacilityProfileRequest = useCallback(async () => {
     if (!session?.access_token || !activeFacilityId || isPlatformOwner) return;
     try {
-      const rows = await api(`facility_profile_change_requests?facility_id=eq.${activeFacilityId}&status=eq.pending&select=*&order=created_at.desc&limit=1`, session.access_token);
+      const rows = await api(`facility_profile_change_requests?facility_id=eq.${activeFacilityId}&select=*&order=created_at.desc&limit=1`, session.access_token);
       setProfileRequest(rows?.[0] || null);
     } catch (err) { message("Profile আবেদন লোড হয়নি: " + err.message); }
   }, [session, activeFacilityId, isPlatformOwner]);
@@ -617,9 +617,8 @@ function App() {
           if (!res.ok) return [request.id, { url: "", error: data.message || data.error || ("Storage HTTP " + res.status) }];
           const signed = data.signedURL || data.signedUrl || "";
           if (!signed) return [request.id, { url: "", error: "Storage signed URL missing" }];
-          const signedUrl = signed.startsWith("http://") || signed.startsWith("https://")
-              ? signed
-              : SUPABASE_URL + "/storage/v1" + (signed.startsWith("/") ? signed : "/" + signed);
+          const signedPath = signed.startsWith("/storage/v1/") ? signed : ("/storage/v1" + (signed.startsWith("/") ? signed : "/" + signed));
+            const signedUrl = signed.startsWith("http://") || signed.startsWith("https://") ? signed : SUPABASE_URL.replace(/\/+$/, "") + signedPath;
             return [request.id, { url: signedUrl, error: "" }];
         } catch (err) { return [request.id, { url: "", error: err.message || "Logo preview failed" }]; }
       }));
@@ -645,7 +644,7 @@ function App() {
   }, [page, isPlatformOwner, loadPlatformProfileRequests]);
 
   const reviewFacilityProfileRequest = async (request, decision) => {
-    const note = decision === "rejected" ? (window.prompt("প্রত্যাখ্যানের কারণ লিখুন:") || "") : "";
+    const note = (window.prompt(decision === "rejected" ? "প্রত্যাখ্যানের কারণ লিখুন (আবশ্যক):" : "অনুমোদনের মন্তব্য লিখুন (ঐচ্ছিক):") || "").trim();
     if (decision === "rejected" && !note.trim()) return message("Reject করার কারণ লিখুন।");
     setBusy(true);
     try {
@@ -1295,7 +1294,7 @@ function App() {
                     <div><span>প্রস্তাবিত প্রতিষ্ঠানের নাম</span><strong>{request.proposed_name}</strong></div>
                     <div><span>মালিকের নাম</span><strong>{request.proposed_owner_name || "—"}</strong></div>
                     <div><span>লাইসেন্স নম্বর · গোপন</span><strong>{request.proposed_license_number || "—"}</strong></div>
-                    <div><span>লোগো</span>{platformLogoUrls[request.id] ? <img src={platformLogoUrls[request.id]} alt="প্রস্তাবিত প্রতিষ্ঠানের লোগো" style={{ width: 76, height: 76, objectFit: "contain", background: "#fff", borderRadius: 10, padding: 5 }} /> : <strong>{request.proposed_logo_path ? (platformLogoErrors[request.id] || "লোগো লোড হচ্ছে") : "পরিবর্তন নেই"}</strong>}</div>
+                    <div><span>লোগো</span>{platformLogoUrls[request.id] ? <img src={platformLogoUrls[request.id]} alt="প্রস্তাবিত প্রতিষ্ঠানের লোগো" onError={() => setPlatformLogoErrors(old => ({ ...old, [request.id]: "ছবিটি লোড হয়নি—লোগো ফাইল বা অনুমতি পরীক্ষা প্রয়োজন" }))} style={{ width: 112, height: 112, objectFit: "contain", background: "#fff", border: "1px solid #e5e7eb", borderRadius: 12, padding: 7 }} /> : <strong>{request.proposed_logo_path ? (platformLogoErrors[request.id] || "লোগো লোড হচ্ছে") : "পরিবর্তন নেই"}</strong>}</div>
                   </div>
                   <div className="platform-profile-actions">
                     <button type="button" disabled={busy} onClick={() => reviewFacilityProfileRequest(request,"approved")}>Approve · অনুমোদন</button>
@@ -1441,15 +1440,18 @@ function App() {
                   <section className="facility-profile-editor">
                     <h3>প্রতিষ্ঠানের পরিচিতি সম্পাদনা</h3>
                     <p className="facility-profile-help">নাম, মালিকের নাম, লাইসেন্স বা লোগো পরিবর্তন করলে Platform Owner-এর অনুমোদন লাগবে। অনুমোদনের আগে বর্তমান তথ্যই কার্যকর থাকবে।</p>
-                    {profileRequest ? (
-                      <div className="facility-request-pending" role="status">
-                        <strong>আপনার আবেদন পর্যালোচনার অপেক্ষায়</strong>
+                    {profileRequest && (
+                      <div className="facility-request-pending" role="status" style={{ borderLeft: profileRequest.status === "approved" ? "4px solid #16834a" : profileRequest.status === "rejected" ? "4px solid #C84630" : "4px solid #B7791F" }}>
+                        <strong>{profileRequest.status === "approved" ? "আপনার আবেদন অনুমোদিত হয়েছে" : profileRequest.status === "rejected" ? "আপনার আবেদন প্রত্যাখ্যান করা হয়েছে" : "আপনার আবেদন পর্যালোচনার অপেক্ষায়"}</strong>
                         <p>প্রস্তাবিত নাম: <b>{profileRequest.proposed_name}</b></p>
                         <p>মালিকের নাম: <b>{profileRequest.proposed_owner_name || "—"}</b></p>
                         <p>লাইসেন্স: <b>{profileRequest.proposed_license_number || "—"}</b></p>
-                        <small>আবেদন জমার পর থেকে পরিবর্তনগুলো অনুমোদনের অপেক্ষায় আছে।</small>
+                        {profileRequest.reviewed_at && <small>সিদ্ধান্তের সময়: {new Date(profileRequest.reviewed_at).toLocaleString("bn-BD")}</small>}
+                        {profileRequest.review_note && <p style={{ marginTop: 8 }}><b>{profileRequest.status === "rejected" ? "প্রত্যাখ্যানের কারণ:" : "Platform Owner-এর মন্তব্য:"}</b> {profileRequest.review_note}</p>}
+                        {profileRequest.status === "pending" && <small>আবেদন জমার পর থেকে পরিবর্তনগুলো অনুমোদনের অপেক্ষায় আছে।</small>}
                       </div>
-                    ) : (
+                    )}
+                    {profileRequest?.status !== "pending" && (
                       <form onSubmit={submitFacilityProfileChange} className="facility-profile-form">
                         <label>প্রতিষ্ঠানের নাম</label>
                         <input required maxLength={120} value={profileDraft.name} onChange={e => setProfileDraft(old => ({ ...old, name: e.target.value }))} placeholder="প্রতিষ্ঠানের সম্পূর্ণ নাম" />
