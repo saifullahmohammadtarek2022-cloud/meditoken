@@ -506,10 +506,11 @@ function App() {
 
   const approveFacility = async (facility) => {
     try {
-      await api(`facilities?id=eq.${facility.id}`, session.access_token, {
-        method: "PATCH",
-        body: JSON.stringify({ is_approved: true, is_published: true })
+      const approval = await api("rpc/approve_facility", session.access_token, {
+        method: "POST",
+        body: JSON.stringify({ p_facility_id: facility.id })
       });
+      if (approval?.success === false) throw new Error(approval.error || "Facility approval failed");
       const rows = await api("facilities?select=id,name,owner_id,is_approved,is_published&order=created_at.asc", session.access_token);
       setFacilities(rows || []);
       message("Facility Approved ও Published হয়েছে");
