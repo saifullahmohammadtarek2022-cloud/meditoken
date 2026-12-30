@@ -617,7 +617,10 @@ function App() {
           if (!res.ok) return [request.id, { url: "", error: data.message || data.error || ("Storage HTTP " + res.status) }];
           const signed = data.signedURL || data.signedUrl || "";
           if (!signed) return [request.id, { url: "", error: "Storage signed URL missing" }];
-          return [request.id, { url: new URL(signed, SUPABASE_URL).toString(), error: "" }];
+          const signedUrl = /^https?:\\/\\//i.test(signed)
+            ? signed
+            : SUPABASE_URL.replace(/\\/$/, "") + "/storage/v1" + (signed.startsWith("/") ? signed : "/" + signed);
+          return [request.id, { url: signedUrl, error: "" }];
         } catch (err) { return [request.id, { url: "", error: err.message || "Logo preview failed" }]; }
       }));
       if (!cancelled) {
