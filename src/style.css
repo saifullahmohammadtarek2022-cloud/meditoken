@@ -167,3 +167,19 @@
 .platform-facility-actions{display:flex;justify-content:flex-start}
 .platform-empty{padding:28px 18px;text-align:center;border:1px dashed #cfc7b7;border-radius:16px;color:#687572;background:#faf8f2}
 @media(max-width:600px){.platform-facility-card{padding:18px}.platform-facility-info h3{font-size:20px}.platform-facility-actions button{width:100%}}
+
+
+/* Facility Owner dashboard refinement */
+.facility-dashboard-heading{min-width:0}
+.facility-dashboard-kicker{display:inline-block;margin-bottom:7px;color:#c84630;font:800 10px Manrope,sans-serif;letter-spacing:1.5px}
+.facility-dashboard-heading h2{margin:0 0 5px;font-size:clamp(23px,3vw,30px);font-weight:800}
+.facility-dashboard-name{color:#263f3d;font-size:clamp(18px,2.4vw,23px);font-weight:800;overflow-wrap:anywhere}
+.facility-dashboard-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:13px;background:#fffdf7;border:1px solid #e9e1d2;border-radius:16px;margin-bottom:18px}
+.facility-dashboard-tabs button{min-width:0;min-height:46px;padding:10px 8px;border:1px solid #dce5df;border-radius:10px;background:#edf2ed;color:#315d58;font-weight:750;font-size:14px;line-height:1.25}
+.facility-dashboard-tabs button.facility-tab-active{background:#2f6f6d;border-color:#2f6f6d;color:#fff;box-shadow:0 5px 14px #2f6f6d25}
+.facility-doctor-row{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:15px 0;border-bottom:1px solid #eee8dc}
+.facility-doctor-profile{display:flex;align-items:center;gap:12px;min-width:0}
+.facility-doctor-profile strong{display:block;color:#263b3a;font-size:16px;font-weight:800;overflow-wrap:anywhere}
+.facility-doctor-avatar{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:14px;background:#e3efea;color:#2f6f6d;font-size:25px;font-weight:700}
+.facility-doctor-row>div:last-child{display:flex;flex-wrap:wrap;gap:5px}
+@media(max-width:650px){.facility-dashboard-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:10px}.facility-dashboard-tabs button{font-size:13px;min-height:44px}.facility-doctor-row{align-items:flex-start;flex-direction:column}.facility-doctor-row>div:last-child{width:100%}.facility-doctor-row>div:last-child button{flex:1}}
