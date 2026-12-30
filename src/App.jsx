@@ -724,18 +724,26 @@ function App() {
           <section style={css.card}>
             <h2 style={css.title}>Platform Owner Dashboard</h2>
             <p style={css.muted}>সব Hospital / Clinic Registration ও Approval পরিচালনা করুন।</p>
-            {facilities.map(f => (
-              <div key={f.id} style={{ padding: 14, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-                <div>
-                  <strong>{f.name}</strong>
-                  <div style={css.muted}>{f.is_approved ? "Approved" : "Pending"} · {f.is_published ? "Published" : "Unpublished"}</div>
-                </div>
-                <div>
-                  {!f.is_approved && <button style={css.button} onClick={() => approveFacility(f)}>Approve & Publish</button>}
-                  {f.is_approved && <button style={css.button} onClick={() => { setActiveFacilityId(f.id); setPage("admin"); }}>Open Facility</button>}
-                </div>
-              </div>
-            ))}
+            <div className="platform-facility-list">
+              {facilities.length === 0 ? (
+                <div className="platform-empty">এখনও কোনো প্রতিষ্ঠান Registration করেনি।</div>
+              ) : facilities.map(f => (
+                <article className="platform-facility-card" key={f.id}>
+                  <div className="platform-facility-info">
+                    <div className="platform-facility-type">{({ clinic: "Clinic", dental: "Dental Clinic", pathology: "Pathology Centre" })[f.facility_type] || "Healthcare Facility"}</div>
+                    <h3>{f.name || "নাম দেওয়া হয়নি"}</h3>
+                    <div className="platform-facility-status">
+                      <span className={f.is_approved ? "status-chip is-approved" : "status-chip is-pending"}>{f.is_approved ? "Approved" : "Pending Approval"}</span>
+                      <span className={f.is_published ? "status-chip is-published" : "status-chip is-unpublished"}>{f.is_published ? "Published" : "Not Published"}</span>
+                    </div>
+                  </div>
+                  <div className="platform-facility-actions">
+                    {!f.is_approved && <button style={css.button} onClick={() => approveFacility(f)}>Approve & Publish</button>}
+                    {f.is_approved && <button style={css.button} onClick={() => { setActiveFacilityId(f.id); setPage("admin"); }}>Open Facility</button>}
+                  </div>
+                </article>
+              ))}
+            </div>
             <button style={css.red} onClick={logout}>Logout</button>
           </section>
         )}
