@@ -29,12 +29,27 @@ Deno.serve(async (req) => {
       if (!facilityId) {
         const { data: facilities, error } = await supabase
           .from("facilities")
-          .select("id,name,facility_type")
+          .select("id,name,facility_type,logo_path")
           .eq("is_approved", true)
           .eq("is_published", true)
           .order("name");
         if (error) throw error;
-        return json({ facilities: facilities ?? [] });
+        const publicFacilities = await Promise.all((facilities ?? []).map(async (facility) => {
+          let logo_url: string | null = null;
+          if (facility.logo_path) {
+            const { data: signedLogo } = await supabase.storage
+              .from("facility-logos")
+              .createSignedUrl(facility.logo_path, 60 * 60);
+            logo_url = signedLogo?.signedUrl ?? null;
+          }
+          return {
+            id: facility.id,
+            name: facility.name,
+            facility_type: facility.facility_type,
+            logo_url,
+          };
+        }));
+        return json({ facilities: publicFacilities });
       }
       if (!isUuid(facilityId)) return json({ error: "সঠিক Facility নির্বাচন করুন" }, 400);
       const { data: facility, error: facilityError } = await supabase
