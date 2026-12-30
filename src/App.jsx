@@ -644,7 +644,7 @@ function App() {
   }, [page, isPlatformOwner, loadPlatformProfileRequests]);
 
   const reviewFacilityProfileRequest = async (request, decision) => {
-    const note = (window.prompt(decision === "rejected" ? "প্রত্যাখ্যানের কারণ লিখুন (আবশ্যক):" : "অনুমোদনের মন্তব্য লিখুন (ঐচ্ছিক):") || "").trim();
+    const note = (window.prompt(decision === "rejected" ? "প্রত্যাখ্যানের কারণ লিখুন (আবশ্যক):" : "অনুমোদনের কারণ/মন্তব্য লিখুন (আবশ্যক):") || "").trim();
     if (decision === "rejected" && !note.trim()) return message("Reject করার কারণ লিখুন।");
     setBusy(true);
     try {
