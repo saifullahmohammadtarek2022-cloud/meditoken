@@ -309,6 +309,9 @@ function App() {
 
       const linkedDoctors = await api("doctors?auth_user_id=eq." + auth.user.id + "&select=id,facility_id,doctor_name,specialty,doctor_access_status", auth.access_token);
       if (linkedDoctors?.length) {
+        if (loginEntryRole === "owner" || loginEntryRole === "facility") {
+          throw new Error("এই Account-টি Doctor Account। সঠিক Doctor Login লিংক ব্যবহার করুন।");
+        }
         const savedDoctor = { access_token: auth.access_token, refresh_token: auth.refresh_token, user: auth.user };
         setDoctorProfile(linkedDoctors[0]); setFacilities([]); setIsPlatformOwner(false);
         setActiveFacilityId(linkedDoctors[0].facility_id); localStorage.setItem(SESSION_KEY, JSON.stringify(savedDoctor));
@@ -320,6 +323,15 @@ function App() {
       setDoctorProfile(null);
       const ownerCheck = await api("rpc/is_platform_owner", auth.access_token, { method: "POST", body: "{}" });
       const platformOwner = ownerCheck === true;
+      if (loginEntryRole === "owner" && !platformOwner) {
+        throw new Error("এই Account Platform Owner নয়। সঠিক Platform Owner Account দিয়ে Login করুন।");
+      }
+      if (loginEntryRole === "facility" && platformOwner) {
+        throw new Error("এটি Platform Owner Account। Facility Owner Login-এর জন্য Facility Owner-এর Account ব্যবহার করুন।");
+      }
+      if (loginEntryRole === "doctor") {
+        throw new Error("এই Email-এর সঙ্গে কোনো Doctor Profile যুক্ত নেই। Doctor Login-এর জন্য Facility Admin-এর যুক্ত করা Doctor Account ব্যবহার করুন।");
+      }
       const facilityRows = await api(
         platformOwner
           ? "facilities?select=id,name,owner_id,is_approved,is_published&order=created_at.asc"
