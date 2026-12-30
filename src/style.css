@@ -305,65 +305,37 @@
 @media(max-width:480px){.facility-profile-editor,.platform-profile-approvals{padding:15px}.facility-profile-logo{width:52px;height:52px;flex-basis:52px}}
 
 
-/* Patient-facing approved facility identity */
+/* Clean patient-facing facility identity */
 .public-facility-brand {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 15px 16px;
-  margin: 2px 0 20px;
-  border: 1px solid rgba(47,111,109,.2);
-  border-radius: 14px;
-  background: linear-gradient(135deg, #fffdf7 0%, #edf5ef 100%);
-  box-shadow: 0 5px 16px rgba(38,59,58,.06);
+  gap: 12px;
+  min-height: 54px;
+  padding: 10px 14px;
+  margin: 8px 0 18px;
+  border: 1px solid #e5ebe7;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 3px 12px rgba(28, 55, 52, .045);
 }
-.public-facility-brand > img,
-.public-facility-brand-mark {
-  width: 64px;
-  height: 64px;
-  flex: 0 0 64px;
-  border-radius: 13px;
+.public-facility-brand > img {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 9px;
   object-fit: contain;
   background: #fff;
-  border: 1px solid #e5e8df;
-  padding: 5px;
-  box-sizing: border-box;
 }
-.public-facility-brand-mark {
-  display: grid;
-  place-items: center;
-  color: #fff;
-  background: #2F6F6D;
-  font-size: 27px;
-  font-weight: 800;
-}
-.public-facility-brand-copy {
+.public-facility-brand > strong {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.public-facility-brand-copy span {
-  color: #687572;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .04em;
-}
-.public-facility-brand-copy strong {
   color: #244f4d;
-  font-size: 18px;
-  line-height: 1.35;
+  font-size: 16px;
+  line-height: 1.4;
   font-weight: 800;
   overflow-wrap: anywhere;
 }
-.public-facility-brand-copy small {
-  color: #687572;
-  font-size: 12px;
-  font-weight: 600;
-}
 @media (max-width: 480px) {
-  .public-facility-brand { padding: 12px; gap: 11px; }
-  .public-facility-brand > img,
-  .public-facility-brand-mark { width: 56px; height: 56px; flex-basis: 56px; }
-  .public-facility-brand-copy strong { font-size: 16px; }
+  .public-facility-brand { padding: 9px 12px; gap: 10px; }
+  .public-facility-brand > img { width: 38px; height: 38px; flex-basis: 38px; }
+  .public-facility-brand > strong { font-size: 15px; }
 }
