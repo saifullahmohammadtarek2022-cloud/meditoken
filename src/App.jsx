@@ -51,11 +51,12 @@ async function api(path, token, options = {}) {
 function BrandLogo() {
   return (
     <div className="brand-logo">
-      <svg viewBox="0 0 64 64" role="img" aria-label="MediToken logo">
-        <rect x="2" y="2" width="60" height="60" rx="18" fill="#2F6F6D" />
-        <path d="M28 13h8v15h15v8H36v15h-8V36H13v-8h15z" fill="#F3E9D2" />
-        <path d="M43 8c8 3 13 9 14 17-5-5-10-7-17-7z" fill="#C84630" />
-        <circle cx="48" cy="13" r="4" fill="#C84630" />
+      <svg viewBox="0 0 80 80" role="img" aria-label="MediToken healthcare logo">
+        <rect x="3" y="3" width="74" height="74" rx="23" fill="#2F6F6D" />
+        <path d="M35 14h10v18h18v10H45v18H35V42H17V32h18z" fill="#F3E9D2" />
+        <path d="M53 8c10 4 16 12 17 23-6-6-13-9-22-9z" fill="#C84630" />
+        <circle cx="62" cy="14" r="5" fill="#C84630" />
+        <path d="M12 58c8-9 16-12 25-10" fill="none" stroke="#F3E9D2" strokeWidth="3" strokeLinecap="round" opacity=".9" />
       </svg>
       <div className="brand-logo-copy">
         <div className="brand-name"><span>Medi</span><span>Token</span></div>
@@ -723,18 +724,26 @@ function App() {
           <section style={css.card}>
             <h2 style={css.title}>Platform Owner Dashboard</h2>
             <p style={css.muted}>সব Hospital / Clinic Registration ও Approval পরিচালনা করুন।</p>
-            {facilities.map(f => (
-              <div key={f.id} style={{ padding: 14, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-                <div>
-                  <strong>{f.name}</strong>
-                  <div style={css.muted}>{f.is_approved ? "Approved" : "Pending"} · {f.is_published ? "Published" : "Unpublished"}</div>
-                </div>
-                <div>
-                  {!f.is_approved && <button style={css.button} onClick={() => approveFacility(f)}>Approve & Publish</button>}
-                  {f.is_approved && <button style={css.button} onClick={() => { setActiveFacilityId(f.id); setPage("admin"); }}>Open Facility</button>}
-                </div>
-              </div>
-            ))}
+            <div className="platform-facility-list">
+              {facilities.length === 0 ? (
+                <div className="platform-empty">এখনও কোনো প্রতিষ্ঠান Registration করেনি।</div>
+              ) : facilities.map(f => (
+                <article className="platform-facility-card" key={f.id}>
+                  <div className="platform-facility-info">
+                    <div className="platform-facility-type">{({ clinic: "Clinic", dental: "Dental Clinic", pathology: "Pathology Centre" })[f.facility_type] || "Healthcare Facility"}</div>
+                    <h3>{f.name || "নাম দেওয়া হয়নি"}</h3>
+                    <div className="platform-facility-status">
+                      <span className={f.is_approved ? "status-chip is-approved" : "status-chip is-pending"}>{f.is_approved ? "Approved" : "Pending Approval"}</span>
+                      <span className={f.is_published ? "status-chip is-published" : "status-chip is-unpublished"}>{f.is_published ? "Published" : "Not Published"}</span>
+                    </div>
+                  </div>
+                  <div className="platform-facility-actions">
+                    {!f.is_approved && <button style={css.button} onClick={() => approveFacility(f)}>Approve & Publish</button>}
+                    {f.is_approved && <button style={css.button} onClick={() => { setActiveFacilityId(f.id); setPage("admin"); }}>Open Facility</button>}
+                  </div>
+                </article>
+              ))}
+            </div>
             <button style={css.red} onClick={logout}>Logout</button>
           </section>
         )}
@@ -763,9 +772,11 @@ function App() {
         {page === "admin" && session && (
           <section>
             <div style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
-              <div>
-                <h2 style={css.title}>Admin Dashboard</h2>
-                <div style={css.muted}>{facilities.find(f => f.id === activeFacilityId)?.name || "Facility"} · {today()}</div>
+              <div className="facility-dashboard-heading">
+                <span className="facility-dashboard-kicker">MEDI TOKEN · FACILITY MANAGEMENT</span>
+                <h2 style={css.title}>{isPlatformOwner ? "Platform Owner · Facility Overview" : "Facility Owner Dashboard"}</h2>
+                <div className="facility-dashboard-name">{facilities.find(f => f.id === activeFacilityId)?.name || "আপনার প্রতিষ্ঠান"}</div>
+                <div style={css.muted}>আজকের তারিখ: {today()} · আপনার প্রতিষ্ঠানের পরিচালনা কেন্দ্র</div>
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                 {facilities.filter(f => f.is_approved).length > 1 && (
@@ -787,18 +798,17 @@ function App() {
               ))}
             </div>
 
-            <div style={{ ...css.card, display: "flex", flexWrap: "wrap", gap: 5 }}>
+            <nav className="facility-dashboard-tabs" aria-label="Facility management sections">
               {[
                 ["queue", "Token Queue"],
                 ["appointments", "Appointments"],
-                ["doctors", "Doctors"],
+                ["doctors", "Doctor Management"],
                 ["services", "Services"]
               ].map(([value, label]) => (
-                <button key={value}
-                  style={{ ...css.button, background: tab === value ? "#C84630" : "#2F6F6D" }}
+                <button key={value} className={tab === value ? "facility-tab-active" : ""}
                   onClick={() => setTab(value)}>{label}</button>
               ))}
-            </div>
+            </nav>
 
             {tab === "queue" && (
               <div style={css.card}>
@@ -907,8 +917,11 @@ function App() {
 
                 <hr style={{ border: 0, borderTop: "1px solid #eee", margin: "20px 0" }} />
                 {data.doctors.map(d => (
-                  <div key={d.id} style={{ padding: 12, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                    <div><strong>{d.doctor_name}</strong><div style={css.muted}>{d.specialty}</div></div>
+                  <div key={d.id} className="facility-doctor-row">
+                    <div className="facility-doctor-profile">
+                      <span className="facility-doctor-avatar" aria-hidden="true">+</span>
+                      <div><strong>{d.doctor_name}</strong><div style={css.muted}>{d.specialty || "General"}</div></div>
+                    </div>
                     <div>
                       <button style={css.button} onClick={() => editDoctor(d)}>Edit</button>
                       <button style={d.available ? css.button : css.red} onClick={() => toggleDoctor(d)}>
