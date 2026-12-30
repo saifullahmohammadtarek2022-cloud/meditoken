@@ -96,6 +96,7 @@ function App() {
   const [profileRequest, setProfileRequest] = useState(null);
   const [facilityLogoUrl, setFacilityLogoUrl] = useState("");
   const [platformProfileRequests, setPlatformProfileRequests] = useState([]);
+  const [platformLogoUrls, setPlatformLogoUrls] = useState({});
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
   const [platformDoctors, setPlatformDoctors] = useState([]);
   const [doctorProfile, setDoctorProfile] = useState(null);
@@ -599,6 +600,28 @@ function App() {
     } catch (err) { message("আবেদন জমা হয়নি: " + err.message); }
     finally { setBusy(false); }
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadPendingLogos = async () => {
+      const entries = await Promise.all((platformProfileRequests || []).filter(r => r.proposed_logo_path).map(async request => {
+        try {
+          const path = request.proposed_logo_path.split("/").map(encodeURIComponent).join("/");
+          const res = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/facility-logos/${path}`, {
+            method: "POST",
+            headers: { apikey: ANON_KEY, Authorization: `Bearer ${session?.access_token || ""}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ expiresIn: 1800 })
+          });
+          const data = await res.json();
+          if (!res.ok) return [request.id, ""];
+          return [request.id, data.signedURL ? (data.signedURL.startsWith("http") ? data.signedURL : SUPABASE_URL + data.signedURL) : ""];
+        } catch { return [request.id, ""]; }
+      }));
+      if (!cancelled) setPlatformLogoUrls(Object.fromEntries(entries));
+    };
+    if (isPlatformOwner && session?.access_token) loadPendingLogos();
+    return () => { cancelled = true; };
+  }, [platformProfileRequests, isPlatformOwner, session?.access_token]);
 
   const loadPlatformProfileRequests = useCallback(async () => {
     if (!session?.access_token || !isPlatformOwner) return;
@@ -1254,7 +1277,7 @@ function App() {
                     <div><span>প্রস্তাবিত প্রতিষ্ঠানের নাম</span><strong>{request.proposed_name}</strong></div>
                     <div><span>মালিকের নাম</span><strong>{request.proposed_owner_name || "—"}</strong></div>
                     <div><span>লাইসেন্স নম্বর · গোপন</span><strong>{request.proposed_license_number || "—"}</strong></div>
-                    <div><span>লোগো</span><strong>{request.proposed_logo_path ? "নতুন লোগো সংযুক্ত" : "পরিবর্তন নেই"}</strong></div>
+                    <div><span>লোগো</span>{platformLogoUrls[request.id] ? <img src={platformLogoUrls[request.id]} alt="প্রস্তাবিত প্রতিষ্ঠানের লোগো" style={{ width: 76, height: 76, objectFit: "contain", background: "#fff", borderRadius: 10, padding: 5 }} /> : <strong>{request.proposed_logo_path ? "নতুন লোগো সংযুক্ত" : "পরিবর্তন নেই"}</strong>}</div>
                   </div>
                   <div className="platform-profile-actions">
                     <button type="button" disabled={busy} onClick={() => reviewFacilityProfileRequest(request,"approved")}>Approve · অনুমোদন</button>
