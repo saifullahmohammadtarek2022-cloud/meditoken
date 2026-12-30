@@ -772,9 +772,11 @@ function App() {
         {page === "admin" && session && (
           <section>
             <div style={{ ...css.card, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
-              <div>
-                <h2 style={css.title}>Admin Dashboard</h2>
-                <div style={css.muted}>{facilities.find(f => f.id === activeFacilityId)?.name || "Facility"} · {today()}</div>
+              <div className="facility-dashboard-heading">
+                <span className="facility-dashboard-kicker">MEDI TOKEN · FACILITY MANAGEMENT</span>
+                <h2 style={css.title}>{isPlatformOwner ? "Platform Owner · Facility Overview" : "Facility Owner Dashboard"}</h2>
+                <div className="facility-dashboard-name">{facilities.find(f => f.id === activeFacilityId)?.name || "আপনার প্রতিষ্ঠান"}</div>
+                <div style={css.muted}>আজকের তারিখ: {today()} · আপনার প্রতিষ্ঠানের পরিচালনা কেন্দ্র</div>
               </div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                 {facilities.filter(f => f.is_approved).length > 1 && (
@@ -796,18 +798,17 @@ function App() {
               ))}
             </div>
 
-            <div style={{ ...css.card, display: "flex", flexWrap: "wrap", gap: 5 }}>
+            <nav className="facility-dashboard-tabs" aria-label="Facility management sections">
               {[
                 ["queue", "Token Queue"],
                 ["appointments", "Appointments"],
-                ["doctors", "Doctors"],
+                ["doctors", "Doctor Management"],
                 ["services", "Services"]
               ].map(([value, label]) => (
-                <button key={value}
-                  style={{ ...css.button, background: tab === value ? "#C84630" : "#2F6F6D" }}
+                <button key={value} className={tab === value ? "facility-tab-active" : ""}
                   onClick={() => setTab(value)}>{label}</button>
               ))}
-            </div>
+            </nav>
 
             {tab === "queue" && (
               <div style={css.card}>
@@ -916,8 +917,11 @@ function App() {
 
                 <hr style={{ border: 0, borderTop: "1px solid #eee", margin: "20px 0" }} />
                 {data.doctors.map(d => (
-                  <div key={d.id} style={{ padding: 12, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                    <div><strong>{d.doctor_name}</strong><div style={css.muted}>{d.specialty}</div></div>
+                  <div key={d.id} className="facility-doctor-row">
+                    <div className="facility-doctor-profile">
+                      <span className="facility-doctor-avatar" aria-hidden="true">+</span>
+                      <div><strong>{d.doctor_name}</strong><div style={css.muted}>{d.specialty || "General"}</div></div>
+                    </div>
                     <div>
                       <button style={css.button} onClick={() => editDoctor(d)}>Edit</button>
                       <button style={d.available ? css.button : css.red} onClick={() => toggleDoctor(d)}>
