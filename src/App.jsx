@@ -1114,20 +1114,16 @@ function App() {
           <section className="booking-card" style={css.card}>
             <h2 style={css.title}>Book Your Appointment</h2>
             <p style={css.muted}>আপনার তথ্য দিয়ে অ্যাপয়েন্টমেন্ট বুক করুন।</p>
-            <label style={css.field}>Hospital / Clinic নির্বাচন করুন</label>
+            <label style={css.field}>প্রতিষ্ঠান নির্বাচন</label>
             <select style={css.input} value={activeFacilityId} onChange={e => { setActiveFacilityId(e.target.value); setForm({ ...form, service: "", doctor_id: "", time: "" }); }}>
               {publicFacilities.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
             </select>
             {selectedPublicFacility && (
-              <div className="public-facility-brand" aria-label="নির্বাচিত প্রতিষ্ঠানের পরিচিতি">
-                {selectedPublicFacility.logo_url
-                  ? <img src={selectedPublicFacility.logo_url} alt={selectedPublicFacility.name + " লোগো"} />
-                  : <div className="public-facility-brand-mark" aria-hidden="true">{(selectedPublicFacility.name || "M").trim().charAt(0).toUpperCase()}</div>}
-                <div className="public-facility-brand-copy">
-                  <span>আপনার নির্বাচিত প্রতিষ্ঠান</span>
-                  <strong>{selectedPublicFacility.name}</strong>
-                  <small>{({ clinic: "ক্লিনিক", dental: "ডেন্টাল", pathology: "প্যাথলজি" })[selectedPublicFacility.facility_type] || "স্বাস্থ্যসেবা প্রতিষ্ঠান"}</small>
-                </div>
+              <div className="public-facility-brand" aria-label={selectedPublicFacility.name}>
+                {selectedPublicFacility.logo_url && (
+                  <img src={selectedPublicFacility.logo_url} alt={selectedPublicFacility.name} />
+                )}
+                <strong>{selectedPublicFacility.name}</strong>
               </div>
             )}
             {publicFacilities.length === 0 && <p style={css.muted}>এখন কোনো Approved ও Published Facility পাওয়া যায়নি।</p>}
