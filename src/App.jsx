@@ -1080,7 +1080,7 @@ function App() {
               <button style={css.button} onClick={() => setPage("doctor")}>Doctor Dashboard</button>
             )}
             {session && !doctorProfile && isPlatformOwner && (
-              <button style={css.button} onClick={() => setPage("platform")}>Platform Owner</button>
+              <button style={css.button} onClick={() => setPage("platform")}>Platform Owner{platformProfileRequests.length > 0 ? ` · ${platformProfileRequests.length} নতুন আবেদন` : ""}</button>
             )}
             {session && roleReady && !doctorProfile && !isPlatformOwner && (
               <button style={css.button} onClick={() => setPage("admin")}>Facilities</button>
