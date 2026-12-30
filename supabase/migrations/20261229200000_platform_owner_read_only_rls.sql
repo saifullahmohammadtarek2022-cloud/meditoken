@@ -67,6 +67,41 @@ drop policy if exists "platform owner tokens" on public.tokens;
 drop policy if exists "platform owner services" on public.services;
 drop policy if exists "platform owner reports" on public.pathology_reports;
 
+-- Platform Owner must not inherit patient/appointment/token visibility through a linked-doctor role.
+drop policy if exists "linked doctor read own appointments" on public.appointments;
+create policy "linked doctor read own appointments"
+on public.appointments for select to authenticated
+using (
+  not public.is_platform_owner()
+  and exists (select 1 from public.doctors d
+    where d.id = appointments.doctor_id
+      and d.auth_user_id = (select auth.uid())
+      and d.doctor_access_status = 'approved')
+);
+
+drop policy if exists "linked doctor read patients in own appointments" on public.patients;
+create policy "linked doctor read patients in own appointments"
+on public.patients for select to authenticated
+using (
+  not public.is_platform_owner()
+  and exists (select 1 from public.appointments a
+    join public.doctors d on d.id = a.doctor_id
+    where a.patient_id = patients.id
+      and d.auth_user_id = (select auth.uid())
+      and d.doctor_access_status = 'approved')
+);
+
+drop policy if exists "linked doctor read own tokens" on public.tokens;
+create policy "linked doctor read own tokens"
+on public.tokens for select to authenticated
+using (
+  not public.is_platform_owner()
+  and exists (select 1 from public.doctors d
+    where d.id = tokens.doctor_id
+      and d.auth_user_id = (select auth.uid())
+      and d.doctor_access_status = 'approved')
+);
+
 -- Remove any facility-owner write/read route for an account that is also
 -- registered as Platform Owner. The normal facility owner remains scoped to
 -- their own approved facility.
@@ -272,7 +307,7 @@ commit;
 -- Verification queries to run only in a disposable/staging database:
 -- 1) Confirm Platform Owner policies on facilities/doctors are SELECT only.
 -- 2) Confirm no platform-owner policy remains on appointments/patients/tokens/services/pathology_reports.
--- 3) Confirm no schedule or closed-date policy contains is_platform_owner().
+-- 3) Confirm schedule/closed-date policies explicitly deny Platform Owner while retaining scoped access.
 -- 4) Test a Platform Owner session: SELECT facilities/doctors succeeds; all writes fail.
 -- 5) Test Facility Owner A cannot read/write Facility B's doctors or schedules.
 -- 6) Test an approved doctor can manage only their own weekly schedule.
