@@ -97,6 +97,7 @@ function App() {
   const [facilityLogoUrl, setFacilityLogoUrl] = useState("");
   const [platformProfileRequests, setPlatformProfileRequests] = useState([]);
   const [platformLogoUrls, setPlatformLogoUrls] = useState({});
+  const [platformLogoErrors, setPlatformLogoErrors] = useState({});
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
   const [platformDoctors, setPlatformDoctors] = useState([]);
   const [doctorProfile, setDoctorProfile] = useState(null);
@@ -613,11 +614,16 @@ function App() {
             body: JSON.stringify({ expiresIn: 1800 })
           });
           const data = await res.json();
-          if (!res.ok) return [request.id, ""];
-          return [request.id, data.signedURL ? (data.signedURL.startsWith("http") ? data.signedURL : SUPABASE_URL + data.signedURL) : ""];
-        } catch { return [request.id, ""]; }
+          if (!res.ok) return [request.id, { url: "", error: data.message || data.error || ("Storage HTTP " + res.status) }];
+          const signed = data.signedURL || data.signedUrl || "";
+          if (!signed) return [request.id, { url: "", error: "Storage signed URL missing" }];
+          return [request.id, { url: new URL(signed, SUPABASE_URL).toString(), error: "" }];
+        } catch (err) { return [request.id, { url: "", error: err.message || "Logo preview failed" }]; }
       }));
-      if (!cancelled) setPlatformLogoUrls(Object.fromEntries(entries));
+      if (!cancelled) {
+        setPlatformLogoUrls(Object.fromEntries(entries.map(([id, value]) => [id, value.url])));
+        setPlatformLogoErrors(Object.fromEntries(entries.filter(([, value]) => value.error).map(([id, value]) => [id, value.error])));
+      }
     };
     if (isPlatformOwner && session?.access_token) loadPendingLogos();
     return () => { cancelled = true; };
@@ -1286,7 +1292,7 @@ function App() {
                     <div><span>প্রস্তাবিত প্রতিষ্ঠানের নাম</span><strong>{request.proposed_name}</strong></div>
                     <div><span>মালিকের নাম</span><strong>{request.proposed_owner_name || "—"}</strong></div>
                     <div><span>লাইসেন্স নম্বর · গোপন</span><strong>{request.proposed_license_number || "—"}</strong></div>
-                    <div><span>লোগো</span>{platformLogoUrls[request.id] ? <img src={platformLogoUrls[request.id]} alt="প্রস্তাবিত প্রতিষ্ঠানের লোগো" style={{ width: 76, height: 76, objectFit: "contain", background: "#fff", borderRadius: 10, padding: 5 }} /> : <strong>{request.proposed_logo_path ? "নতুন লোগো সংযুক্ত" : "পরিবর্তন নেই"}</strong>}</div>
+                    <div><span>লোগো</span>{platformLogoUrls[request.id] ? <img src={platformLogoUrls[request.id]} alt="প্রস্তাবিত প্রতিষ্ঠানের লোগো" style={{ width: 76, height: 76, objectFit: "contain", background: "#fff", borderRadius: 10, padding: 5 }} /> : <strong>{request.proposed_logo_path ? (platformLogoErrors[request.id] || "লোগো লোড হচ্ছে") : "পরিবর্তন নেই"}</strong>}</div>
                   </div>
                   <div className="platform-profile-actions">
                     <button type="button" disabled={busy} onClick={() => reviewFacilityProfileRequest(request,"approved")}>Approve · অনুমোদন</button>
