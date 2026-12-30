@@ -959,6 +959,7 @@ function App() {
 
   const activeDoctors = catalog.doctors.filter(d => d.available !== false);
   const activeServices = catalog.services.filter(s => s.is_active !== false);
+  const selectedPublicFacility = publicFacilities.find(f => f.id === activeFacilityId) || null;
   const selectedDayOfWeek = form.date ? new Date(form.date + "T00:00:00Z").getUTCDay() : -1;
   const selectedSchedule = catalog.schedules.find(s => s.doctor_id === form.doctor_id && s.day_of_week === selectedDayOfWeek && s.is_open);
   const selectedDateClosed = catalog.closed_dates.some(row => row.doctor_id === form.doctor_id && row.closed_date === form.date);
@@ -1114,9 +1115,21 @@ function App() {
             <h2 style={css.title}>Book Your Appointment</h2>
             <p style={css.muted}>আপনার তথ্য দিয়ে অ্যাপয়েন্টমেন্ট বুক করুন।</p>
             <label style={css.field}>Hospital / Clinic নির্বাচন করুন</label>
-            <select style={css.input} value={activeFacilityId} onChange={e => { setActiveFacilityId(e.target.value); setForm({ ...form, service: "", doctor_id: "" }); }}>
+            <select style={css.input} value={activeFacilityId} onChange={e => { setActiveFacilityId(e.target.value); setForm({ ...form, service: "", doctor_id: "", time: "" }); }}>
               {publicFacilities.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
             </select>
+            {selectedPublicFacility && (
+              <div className="public-facility-brand" aria-label="নির্বাচিত প্রতিষ্ঠানের পরিচিতি">
+                {selectedPublicFacility.logo_url
+                  ? <img src={selectedPublicFacility.logo_url} alt={selectedPublicFacility.name + " লোগো"} />
+                  : <div className="public-facility-brand-mark" aria-hidden="true">{(selectedPublicFacility.name || "M").trim().charAt(0).toUpperCase()}</div>}
+                <div className="public-facility-brand-copy">
+                  <span>আপনার নির্বাচিত প্রতিষ্ঠান</span>
+                  <strong>{selectedPublicFacility.name}</strong>
+                  <small>{({ clinic: "ক্লিনিক", dental: "ডেন্টাল", pathology: "প্যাথলজি" })[selectedPublicFacility.facility_type] || "স্বাস্থ্যসেবা প্রতিষ্ঠান"}</small>
+                </div>
+              </div>
+            )}
             {publicFacilities.length === 0 && <p style={css.muted}>এখন কোনো Approved ও Published Facility পাওয়া যায়নি।</p>}
 
             {bookingResult && (
