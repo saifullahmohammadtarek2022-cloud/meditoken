@@ -85,6 +85,10 @@ function App() {
     return "";
   });
   const [page, setPage] = useState("booking");
+  const [roleReady, setRoleReady] = useState(() => {
+    try { return !JSON.parse(localStorage.getItem(SESSION_KEY) || "null")?.access_token; }
+    catch { return true; }
+  });
   const [activeFacilityId, setActiveFacilityId] = useState("");
   const [facilities, setFacilities] = useState([]);
   const [isPlatformOwner, setIsPlatformOwner] = useState(false);
@@ -309,6 +313,7 @@ function App() {
         setDoctorProfile(linkedDoctors[0]); setFacilities([]); setIsPlatformOwner(false);
         setActiveFacilityId(linkedDoctors[0].facility_id); localStorage.setItem(SESSION_KEY, JSON.stringify(savedDoctor));
         setSession(savedDoctor);
+        setRoleReady(true);
         if (linkedDoctors[0].doctor_access_status !== "approved") { setPage("doctor-pending"); message("Facility Admin-এর অনুমোদনের অপেক্ষায় আছে"); return; }
         setPage("doctor"); message("Doctor Login সফল হয়েছে"); return;
       }
@@ -334,6 +339,7 @@ function App() {
       if (firstApprovedFacility) setActiveFacilityId(firstApprovedFacility.id);
       localStorage.setItem(SESSION_KEY, JSON.stringify(saved));
       setSession(saved);
+      setRoleReady(true);
       setPage(platformOwner ? "platform" : ((facilityRows || []).some(f => f.is_approved) ? "admin" : (facilityRows.length ? "pending" : "register")));
       message(platformOwner ? "Platform Owner Login সফল হয়েছে" : "Login সফল হয়েছে");
     } catch (err) {
@@ -362,6 +368,7 @@ function App() {
         setFacilities([]);
         setIsPlatformOwner(false);
         setPage("register");
+        setRoleReady(true);
         message("Account তৈরি হয়েছে। এখন Hospital / Clinic Registration জমা দিন।");
       } else {
         setAuthMode("login");
@@ -377,6 +384,7 @@ function App() {
   const logout = () => {
     localStorage.removeItem(SESSION_KEY);
     setSession(null);
+    setRoleReady(true);
     setFacilities([]);
     setIsPlatformOwner(false);
     setDoctorProfile(null);
@@ -415,7 +423,7 @@ function App() {
 
         const linkedDoctors = await api("doctors?auth_user_id=eq." + currentSession.user.id + "&select=id,facility_id,doctor_name,specialty,doctor_access_status", currentSession.access_token);
         if (linkedDoctors?.length) {
-          if (!cancelled) { setDoctorProfile(linkedDoctors[0]); setFacilities([]); setIsPlatformOwner(false); setActiveFacilityId(linkedDoctors[0].facility_id); if (linkedDoctors[0].doctor_access_status !== "approved") setPage("doctor-pending"); }
+          if (!cancelled) { setDoctorProfile(linkedDoctors[0]); setFacilities([]); setIsPlatformOwner(false); setActiveFacilityId(linkedDoctors[0].facility_id); setRoleReady(true); if (linkedDoctors[0].doctor_access_status !== "approved") setPage("doctor-pending"); }
           return;
         }
         if (!cancelled) setDoctorProfile(null);
@@ -435,6 +443,7 @@ function App() {
         const facilityRows = rows || [];
         setFacilities(facilityRows);
         setIsPlatformOwner(platformOwner);
+        setRoleReady(true);
         const selected = facilityRows.find(f => f.is_approved) || facilityRows[0];
         if (selected) setActiveFacilityId(selected.id);
         // Keep the public Patient Booking page as the default after refresh. Admins open their dashboard only when they choose Admin Login.
@@ -444,6 +453,7 @@ function App() {
           setSession(null);
           setFacilities([]);
           setIsPlatformOwner(false);
+          setRoleReady(true);
           setPage("login");
           message("Session শেষ হয়েছে। আবার Login করুন।");
         }
@@ -919,7 +929,7 @@ function App() {
             {session && !doctorProfile && isPlatformOwner && (
               <button style={css.button} onClick={() => setPage("platform")}>Platform Owner</button>
             )}
-            {session && !doctorProfile && !isPlatformOwner && (
+            {session && roleReady && !doctorProfile && !isPlatformOwner && (
               <button style={css.button} onClick={() => setPage("admin")}>Facilities</button>
             )}
             {!session && new URLSearchParams(window.location.search).get("staff") === "1" && (
