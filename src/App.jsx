@@ -567,7 +567,7 @@ function App() {
   const submitFacilityProfileChange = async e => {
     e.preventDefault();
     if (!currentFacility || !session?.access_token) return;
-    if (profileRequest) return message("আগের আবেদনটি Platform Owner পর্যালোচনা না করা পর্যন্ত নতুন আবেদন করা যাবে না।");
+    if (profileRequest?.status === "pending") return message("আগের আবেদনটি Platform Owner পর্যালোচনা না করা পর্যন্ত নতুন আবেদন করা যাবে না।");
     setBusy(true);
     let uploadedPath = null;
     try {
