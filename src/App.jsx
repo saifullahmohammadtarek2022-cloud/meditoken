@@ -1237,6 +1237,36 @@ function App() {
               </div>
             </div>
 
+            {(() => {
+              const facility = facilities.find(f => f.id === activeFacilityId);
+              if (!facility) return null;
+              const facilityType = ({ clinic: "Clinic / ক্লিনিক", dental: "Dental / ডেন্টাল", pathology: "Pathology / প্যাথলজি" })[facility.facility_type] || facility.facility_type || "—";
+              return (
+                <section className="facility-profile-card" aria-label="Facility profile">
+                  <div className="facility-profile-top">
+                    <div className="facility-profile-mark" aria-hidden="true">{(facility.name || "F").trim().charAt(0).toUpperCase()}</div>
+                    <div className="facility-profile-heading">
+                      <span className="facility-profile-kicker">FACILITY PROFILE</span>
+                      <h2>{facility.name || "আপনার প্রতিষ্ঠান"}</h2>
+                      <p>{facilityType}</p>
+                    </div>
+                  </div>
+                  <div className="facility-profile-status">
+                    <span className={facility.is_approved ? "facility-status approved" : "facility-status pending"}>
+                      <span className="facility-status-dot" />{facility.is_approved ? "Approved · অনুমোদিত" : "Pending · অনুমোদনের অপেক্ষায়"}
+                    </span>
+                    <span className={facility.is_published ? "facility-status published" : "facility-status unpublished"}>
+                      <span className="facility-status-dot" />{facility.is_published ? "Published · প্রকাশিত" : "Unpublished · অপ্রকাশিত"}
+                    </span>
+                  </div>
+                  <div className="facility-profile-id">
+                    <span>Facility ID</span>
+                    <strong>{facility.id}</strong>
+                  </div>
+                </section>
+              );
+            })()}
+
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(145px,1fr))", gap: 12, marginBottom: 16 }}>
               {stats.map(([label, value]) => (
                 <div key={label} style={css.card}>
